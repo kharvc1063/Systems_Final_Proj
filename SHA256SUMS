@@ -1,0 +1,19 @@
+cat > SHA256SUMS <<'EOF'
+8ca8bc23526c7fc07a1280186862cd2aae513504b37ecb8b4f8670c082480bfe  data/ccp/UTGCA_1231_12h_2019-01-01_2020-12-11.csv
+a915353ebe57c50eb0e328355a11749bfe9bf5bea93a233343a178f061d99c08  data/ccp/UTGCA_1231_A_1s.csv
+fca35e1853e5d037942f52cc33c8dc989a75be25449d6f5a5b46e859554d3786  data/ccp/eval-lp-sec1-caso-a-eff.csv
+cf6bb044278a47bc6b067a787329751d26ad42923ab35c47679ebdbeeb5cf838  data/ccp/eval-lp-sec1-caso-a-head.csv
+3a977e99f1ea85e8a642d8e8a1094fe7441a4544bfc682e875671e0c644388d2  data/ccp/lp-sec1-caso-a-eff.csv
+652307ae74248e45ba86d695f3a9427b6d038ab699ac33ee5c26b7adf2076486  data/ccp/lp-sec1-caso-a-head.csv
+08dacefc85801d013b2650082431fa4de685139fb6da80a60865393d25b825f5  data/ccp/normal-eff.csv
+2add588c0341d9bb8d7233b14575e7dc84cf0ff79c4c3eaf1ed57accff9be70f  data/ccp/normal-head.csv
+4f82bd3e70a890bb8c5b71fa105778f0295b88a6a2cc4bf7facd4ec524828460  data/ccp/p78-main-N2-head.csv
+b2cb0251e05f6e5f96ac2e385aa900aed6d001575e7a947981f129a9bfabd8db  data/ccp/p78-main-N2-power_shaft.csv
+c9d335189922152106dddb356689ba2f50f5bd65c12e492eaf77e4520a9e429a  data/licenses/ccp-LICENSE
+036d18e49ae3978a3d44bd7ee9bd08547f557bce36f234ebb2693894fadaffdb  data/licenses/pyCycle-LICENSE.txt
+0cc8ae9a730027920b8e0a81a82b353778e418e33b4282338780b28d550b810d  data/pycycle/ncp01.py.txt
+EOF615047fe23e390b35874f2d007a238cde1d32c7ca5db7be66587a41687f1997a  data/dated/dated_real_map.parquet
+b42bdef5076bb4754dab7bb7e607ab5e35f5a5ee83ea800923f22c6d76108000  data/dated/dated_real.parquet
+d7cf7add973a4198d752c584227ef7dc7dc8af6d3ce7e437df8ddb2aa8f9683f  data/nasa/NASA-TM-106711.pdf
+b7f99706b03af5957d594f75609c7d5bd1ff0a25ee0f022843db7c04e76f9334  data/nasa/NASA-TM-107310.pdf
+5c2b9b2b1b701c9c5c14a167ad8bcea92af3c66fe452aaacfac4f691549c5157  data/nasa/NASA-TP-1337.pdf
