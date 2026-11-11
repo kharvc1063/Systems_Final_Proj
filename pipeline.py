@@ -5,9 +5,10 @@ them can also be rerun alone."""
 import time
 
 import build
+import load_dated
 import load_vendor
 
-for stage in (load_vendor, build):
+for stage in (load_vendor, load_dated, build):
     start = time.perf_counter()
     print(f"\n== {stage.__name__}.py")
     stage.main()
