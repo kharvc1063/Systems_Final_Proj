@@ -9,6 +9,7 @@ import load_dated
 import load_vendor
 import load_nasa
 import validate
+import split
 
 STAGES = [
     ("load_vendor.py", load_vendor.main),
@@ -17,6 +18,7 @@ STAGES = [
     ("validate.py: point rules", validate.main),
     ("build.py", build.main),
     ("validate.py: contract tables", validate.tables),
+    ("split.py", split.main),
 ]
 
 for name, run in STAGES:
