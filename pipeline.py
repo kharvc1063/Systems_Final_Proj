@@ -7,8 +7,9 @@ import time
 import build
 import load_dated
 import load_vendor
+import load_nasa
 
-for stage in (load_vendor, load_dated, build):
+for stage in (load_vendor, load_dated, load_nasa, build):
     start = time.perf_counter()
     print(f"\n== {stage.__name__}.py")
     stage.main()
