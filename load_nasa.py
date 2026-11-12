@@ -18,6 +18,7 @@ import convert
 
 DESIGN_RPM = 17188.7             # TP-1337, Table II
 EXPECTED_READINGS = 77
+EXPECTED_ROTOR37_POINTS = 21
 
 
 def main():
@@ -56,6 +57,30 @@ def main():
             "source_row": int(r["reading"]),
         })
 
+    with open(common.RAW / "nasa_rotor37.csv", newline="") as f:
+        rotor37 = list(csv.DictReader(f))
+
+    assert len(rotor37) == EXPECTED_ROTOR37_POINTS, f"expected {EXPECTED_ROTOR37_POINTS} Rotor 37 points"
+    exponent = (convert.GAMMA_AIR - 1.0) / convert.GAMMA_AIR
+    
+    for number, r in enumerate(rotor37, start=1):
+        pr, eff_ad = float(r["rotor_pr"]), float(r["rotor_eff_ad"])
+        tr = 1.0 + (pr ** exponent - 1.0) / eff_ad                                  # R2
+        per_line[("nasa_rotor37", r["pct_design_speed"])] = per_line.get(("nasa_rotor37", r["pct_design_speed"]), 0) + 1
+        records.append({
+            "map_id": "nasa_rotor37",                                               # R1
+            "source": "nasa_rotor37",
+            "kind": "measured",
+            "machine_id": "nasa_stage37",                                           # R3
+            "speed_rpm": float(r["pct_design_speed"]) / 100.0 * DESIGN_RPM,
+            "flow_acfm": float(convert.mass_flow_to_acfm(float(r["flow_kg_s"]))),
+            "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),
+            "eff_poly": float(convert.poly_eff(pr, tr)),
+            "eff_interpolated": False,
+            "source_row": number,
+        })
+    
+    stats["rotor37_points"] = len(rotor37)
     stats["maps"] = len({rec["map_id"] for rec in records})
     stats["lines"] = len(per_line)
     stats["single_point_lines"] = sum(1 for n in per_line.values() if n == 1)
