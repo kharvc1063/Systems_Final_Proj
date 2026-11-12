@@ -32,30 +32,32 @@ def main():
 
     records, per_line = [], {}
     for r in rows:
-        pr, tr, eff_printed = float(r["stage_pr"]), float(r["stage_tr"]), float(r["stage_eff_ad"])
+        for part in ("stage", "rotor"):                                               # N1
+            pr, tr = float(r[f"{part}_pr"]), float(r[f"{part}_tr"])
+            eff_printed = float(r[f"{part}_eff_ad"])
 
-        mismatch = abs(convert.adiabatic_eff(pr, tr) - eff_printed)                  # N5
-        allowed = 0.0006 / (tr - 1.0) * eff_printed + 0.004     # the ratios are printed to 3 decimals
-        assert mismatch <= allowed, (
-            f"stage {r['stage']} reading {r['reading']}: printed efficiency {eff_printed}, "
-            f"recomputed {convert.adiabatic_eff(pr, tr):.3f}. Check the row against page {r['page']}."
-        )
-        stats["N5_worst_eff_mismatch"] = max(stats["N5_worst_eff_mismatch"], mismatch)
+            mismatch = abs(convert.adiabatic_eff(pr, tr) - eff_printed)              # N5
+            allowed = 0.0006 / (tr - 1.0) * eff_printed + 0.004     # the ratios are printed to 3 decimals
+            assert mismatch <= allowed, (
+                f"stage {r['stage']} reading {r['reading']}: printed {part} efficiency {eff_printed}, "
+                f"recomputed {convert.adiabatic_eff(pr, tr):.3f}. Check the row against page {r['page']}."
+            )
+            stats["N5_worst_eff_mismatch"] = max(stats["N5_worst_eff_mismatch"], mismatch)
 
-        map_id = f"nasa_tp1337_stage{r['stage']}"                                    # N1
-        per_line[(map_id, r["panel_pct_speed"])] = per_line.get((map_id, r["panel_pct_speed"]), 0) + 1
-        records.append({
-            "map_id": map_id,
-            "source": "nasa_tp1337",
-            "kind": "measured",
-            "machine_id": f"nasa_stage{r['stage']}",
-            "speed_rpm": float(r["panel_pct_speed"]) / 100.0 * DESIGN_RPM,          # N2
-            "flow_acfm": float(convert.mass_flow_to_acfm(float(r["airflow_orifice"]))),   # N3
-            "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),                 # N4
-            "eff_poly": float(convert.poly_eff(pr, tr)),                            # N4
-            "eff_interpolated": False,
-            "source_row": int(r["reading"]),
-        })
+            map_id = f"nasa_tp1337_stage{r['stage']}" + ("_rotor" if part == "rotor" else "")
+            per_line[(map_id, r["panel_pct_speed"])] = per_line.get((map_id, r["panel_pct_speed"]), 0) + 1
+            records.append({
+                "map_id": map_id,
+                "source": "nasa_tp1337",
+                "kind": "measured",
+                "machine_id": f"nasa_stage{r['stage']}",
+                "speed_rpm": float(r["panel_pct_speed"]) / 100.0 * DESIGN_RPM,      # N2
+                "flow_acfm": float(convert.mass_flow_to_acfm(float(r["airflow_orifice"]))),   # N3
+                "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),             # N4
+                "eff_poly": float(convert.poly_eff(pr, tr)),                        # N4
+                "eff_interpolated": False,
+                "source_row": int(r["reading"]),
+            })
 
     with open(common.RAW / "nasa_rotor37.csv", newline="") as f:
         rotor37 = list(csv.DictReader(f))
