@@ -8,9 +8,20 @@ import build
 import load_dated
 import load_vendor
 import load_nasa
+import validate
 
-for stage in (load_vendor, load_dated, load_nasa, build):
+STAGES = [
+    ("load_vendor.py", load_vendor.main),
+    ("load_dated.py", load_dated.main),
+    ("load_nasa.py", load_nasa.main),
+    ("validate.py: point rules", validate.main),
+    ("build.py", build.main),
+    ("validate.py: contract tables", validate.tables),
+]
+
+for name, run in STAGES:
     start = time.perf_counter()
-    print(f"\n== {stage.__name__}.py")
-    stage.main()
+    print(f"\n== {name}")
+    print(f"\n== {name}")
+    run()
     print(f"   ({time.perf_counter() - start:.1f} s)")

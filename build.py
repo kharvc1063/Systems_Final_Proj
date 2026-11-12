@@ -64,10 +64,10 @@ def build(records: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
 
 def main():
     common.ensure_dirs()
-    paths = sorted(common.PROCESSED.glob("records_*.parquet"))
-    if not paths:
-        raise SystemExit("no processed/records_*.parquet yet. Run a loader first, e.g. load_vendor.py")
-    records = pl.concat([pl.read_parquet(p) for p in paths]).to_dicts()
+    clean = common.PROCESSED / "clean.parquet"
+    if not clean.exists():
+        raise SystemExit("no processed/clean.parquet yet. Run validate.py first")
+    records = pl.read_parquet(clean).to_dicts()
     maps, lines, points = build(records)
 
     assert len(points) == len(records), "every record must become exactly one point"
