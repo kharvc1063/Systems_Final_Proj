@@ -74,7 +74,7 @@ FIELD_LONG = ["source", "map_id", "machine", "unit", "timestamp", "speed_rpm", "
 def write_csv(path, columns: list[str], rows: list[dict]) -> None:
     """An empty cell for None, the way pandas reads a missing value."""
     with open(path, "w", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, lineterminator="\n")
         writer.writerow(columns)
         for row in rows:
             assert set(row) == set(columns), f"{path.name}: {sorted(set(row) ^ set(columns))}"

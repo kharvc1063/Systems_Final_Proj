@@ -35,11 +35,14 @@ for everyone:
 import json
 import statistics
 
+import numpy as np
 import polars as pl
 
 import common
 
 SPLITS_FILE = common.PROCESSED / "splits.parquet"
+POINTS_BENCHMARK_FILE = common.PROCESSED / "points_benchmark.parquet"    # the points the folds are built on
+LINES_BENCHMARK_FILE = common.PROCESSED / "lines_benchmark.parquet"      # their speed lines
 
 # The settings. Changing one changes the splits, so it means a new data version.
 BLOCK_SHARE = 0.20        # a block covers this share of a line's interior flow range
@@ -49,6 +52,15 @@ MIN_BLOCK_POINTS = 1
                           
 GAP_FOLD = "line"         
                           
+# Thinning, from the proposal: "for the benchmark, each DATED map is thinned to 7 speed lines x
+# 12 points so it resembles vendor data". Same rule as vendor_like() in the team repo, so both
+# benchmarks use the same points. The full maps stay in points.parquet.
+THIN_SOURCES = ("dated",)
+THIN_IF_LINES_OVER = 12   # only dense maps are thinned
+THIN_MIN_REL_SPEED = 0.45 # lines slower than this share of the map's top speed are left out
+THIN_LINES = 7            # lines kept, evenly spaced from slowest to fastest
+THIN_POINTS = 12          # points kept per line, evenly spaced, surge and choke ends always kept
+
 SPLITS = {
     "fold_id": pl.String,       # e.g. "gap|dated_g03_c01_air_L004|B2", "unseen_line|nasa_rotor37_L002"
     "scheme": pl.String,        # gap, edge or unseen_line
@@ -119,6 +131,39 @@ def inner_fold_lists(train_lines: dict[str, list[dict]], scheme: str) -> list[li
         for k, block in enumerate(interior_blocks(line)):
             folds[k] += [p["point_id"] for p in block]
     return [fold for fold in folds if fold]
+
+
+def evenly(n_items: int, n_keep: int) -> list[int]:
+    """Positions of n_keep items spread evenly over n_items, first and last included."""
+    return sorted(set(np.round(np.linspace(0, n_items - 1, n_keep)).astype(int).tolist()))
+
+
+def benchmark_subset(points: list[dict], maps: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(points, lines) the folds are built on: every map as it is, except dense DATED maps,
+    which are thinned. Lines are rebuilt for the points that are kept."""
+    thin_maps = {m["map_id"] for m in maps if m["source"] in THIN_SOURCES}
+    by_map: dict[str, dict[str, list[dict]]] = {}
+    for p in points:
+        by_map.setdefault(p["map_id"], {}).setdefault(p["line_id"], []).append(p)
+
+    kept_points, kept_lines = [], []
+    for map_id in sorted(by_map):
+        lines = sorted(by_map[map_id].values(), key=lambda line: line[0]["speed_rpm"])
+        for line in lines:
+            line.sort(key=flow)
+        if map_id in thin_maps and len(lines) > THIN_IF_LINES_OVER:
+            top = lines[-1][0]["speed_rpm"]
+            lines = [line for line in lines if line[0]["speed_rpm"] / top >= THIN_MIN_REL_SPEED]
+            if len(lines) > THIN_LINES:
+                lines = [lines[i] for i in evenly(len(lines), THIN_LINES)]
+            lines = [[line[i] for i in evenly(len(line), THIN_POINTS)] if len(line) > THIN_POINTS else line
+                     for line in lines]
+        for line in lines:
+            kept_points += line
+            kept_lines.append({"line_id": line[0]["line_id"], "map_id": map_id, "speed_rpm": line[0]["speed_rpm"],
+                               "n_points": len(line), "surge_flow_acfm": flow(line[0]),
+                               "choke_flow_acfm": flow(line[-1])})
+    return kept_points, kept_lines
 
 
 def build(points: list[dict], lines: list[dict]) -> tuple[list[dict], dict]:
@@ -204,7 +249,8 @@ def check(rows: list[dict], points: list[dict], lines: list[dict]) -> dict:
     ends = {p["point_id"] for l in full for p in (by_line[l][0], by_line[l][-1])}
     assert sorted(held_in.get("gap", [])) == sorted(interior), "gap folds must hold out each interior point once"
     assert not ends & set(held_in.get("gap", [])), "a line end was held out in a gap fold"
-    # unseen_line: every point held out exactly once
+    # unseen_line: every point held out exactly once. A line that is the only full line of its
+    # map has nothing to train on, so it has no unseen_line fold (Rotor 37: gap tests only)
     full_in_map: dict[str, int] = {}
     for l in full:
         full_in_map[by_line[l][0]["map_id"]] = full_in_map.get(by_line[l][0]["map_id"], 0) + 1
@@ -267,15 +313,22 @@ def inner_folds(train: pl.DataFrame, scheme: str) -> list[list[str]]:
 
 def main():
     common.ensure_dirs()
-    points = pl.read_parquet(common.POINTS_FILE).to_dicts()
-    lines = pl.read_parquet(common.LINES_FILE).to_dicts()
+    all_points = pl.read_parquet(common.POINTS_FILE).to_dicts()
     maps = pl.read_parquet(common.MAPS_FILE).to_dicts()
 
+    points, lines = benchmark_subset(all_points, maps)
+    pl.DataFrame(points, schema=common.POINTS).write_parquet(POINTS_BENCHMARK_FILE)
+    pl.DataFrame(lines, schema=common.LINES).write_parquet(LINES_BENCHMARK_FILE)
+
     rows, block_sizes = build(points, lines)
-    stats = check(rows, points, lines)
+    stats = {"points_in_tables": len(all_points), "points_in_benchmark": len(points),
+             "lines_in_benchmark": len(lines)}
+    stats.update(check(rows, points, lines))
     pl.DataFrame(rows, schema=SPLITS).write_parquet(SPLITS_FILE)
 
-    stats["settings"] = {"BLOCK_SHARE": BLOCK_SHARE, "MIN_BLOCK_POINTS": MIN_BLOCK_POINTS, "GAP_FOLD": GAP_FOLD}
+    stats["settings"] = {"BLOCK_SHARE": BLOCK_SHARE, "MIN_BLOCK_POINTS": MIN_BLOCK_POINTS, "GAP_FOLD": GAP_FOLD,
+                         "THIN_LINES": THIN_LINES, "THIN_POINTS": THIN_POINTS,
+                         "THIN_MIN_REL_SPEED": THIN_MIN_REL_SPEED, "THIN_IF_LINES_OVER": THIN_IF_LINES_OVER}
     source_of = {m["map_id"]: m["source"] for m in maps}
     for source in sorted(set(source_of.values())):
         sizes = [n for map_id, s in block_sizes.items() if source_of[map_id] == source for n in s]
