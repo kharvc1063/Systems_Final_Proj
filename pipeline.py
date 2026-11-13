@@ -11,16 +11,20 @@ import load_nasa
 import validate
 import split
 import load_ncp01
+import load_field
+import export
 
 STAGES = [
     ("load_vendor.py", load_vendor.main),
     ("load_dated.py", load_dated.main),
     ("load_nasa.py", load_nasa.main),
     ("load_ncp01.py", load_ncp01.main),
+    ("load_field.py", load_field.main),
     ("validate.py: point rules", validate.main),
     ("build.py", build.main),
     ("validate.py: contract tables", validate.tables),
     ("split.py", split.main),
+    ("export.py", export.main),
 ]
 
 for name, run in STAGES:

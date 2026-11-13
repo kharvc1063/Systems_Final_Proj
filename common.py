@@ -43,20 +43,6 @@ RECORDS = {
     "source_row": pl.Int64,
 }
 
-# Tables: column name -> type, in file order. All units are US.
-RECORDS = {
-    "map_id": pl.String,
-    "source": pl.String,            # one of SOURCES
-    "kind": pl.String,              # one of KINDS
-    "machine_id": pl.String,
-    "speed_rpm": pl.Float64,
-    "flow_acfm": pl.Float64,
-    "head_ft_lbf_lbm": pl.Float64,
-    "eff_poly": pl.Float64,         # null if the source gives no efficiency at this flow
-    "eff_interpolated": pl.Boolean,
-    "source_row": pl.Int64,
-}
-
 # One row per compressor map.
 MAPS = {
     "map_id": pl.String,        # e.g. "nasa_tp1337_stage35_rotor"

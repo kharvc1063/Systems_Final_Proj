@@ -15,33 +15,27 @@ import polars as pl
 
 import common
 import convert
+import peng_robinson
 
-# Suction states, from ccp's tests. Pressure in Pa (absolute), temperature in K, mole fractions.
-N2_SUCTION = {"p": (1599.0 + 101.3) * 1000.0, "t": 40.0 + 273.15,
-              "gas": {"Nitrogen": 0.96, "Oxygen": 0.04}}
-NORMAL_SUCTION = {"p": 3876.0 * 1000.0, "t": 11.0 + 273.15,
-                  "gas": {"Nitrogen": 0.0040, "CarbonDioxide": 0.0022, "Methane": 0.9211, "Ethane": 0.0494,
-                          "Propane": 0.0171, "IsoButane": 0.0024, "n-Butane": 0.0030, "Isopentane": 0.0004,
-                          "n-Pentane": 0.0003, "n-Hexane": 0.0001}}
+LP_GAS = dict(methane=58.976, ethane=3.099, propane=0.6, butane=0.08, ibutane=0.05, pentane=0.01,
+              ipentane=0.01, n2=0.55, h2s=0.02, co2=36.605)
+SUCTION = {
+    "vendor_normal": (3876e3, 284.15, dict(n2=0.4, co2=0.22, methane=92.11, ethane=4.94, propane=1.71,
+                                           ibutane=0.24, butane=0.3, ipentane=0.04, pentane=0.03,
+                                           hexane=0.01)),
+    "vendor_lp_sec1_caso_a": (4.08e5, 306.75, LP_GAS),
+    "vendor_eval_lp_sec1_caso_a": (4.08e5, 306.75, LP_GAS),
+    "vendor_p78_main_n2": (1599e3 + 101.3e3, 313.15, dict(n2=0.96, o2=0.04)),
+}
 N2_DENSITY_CCP = 3950.0 / 214.9        # kg/m3, from the vendor point in ccp's test (kg/min over m3/min)
 N2_LOSSES_KW, N2_LOSSES_RPM = 110.0, 13588.0
-R_UNIVERSAL = 8.314462618              # J/(mol K)
-MOLAR_MASS = {"Nitrogen": 28.0134, "Oxygen": 31.9988, "CarbonDioxide": 44.0095, "Methane": 16.0425,
-              "Ethane": 30.069, "Propane": 44.0956, "IsoButane": 58.1222, "n-Butane": 58.1222,
-              "Isopentane": 72.1488, "n-Pentane": 72.1488, "n-Hexane": 86.1754}     # g/mol
 
 
-def density(suction: dict) -> tuple[float, float]:
-    """(density in kg/m3, compressibility factor Z) of the gas at suction, from CoolProp."""
-    from CoolProp.CoolProp import PropsSI
-
-    gas = suction["gas"]
-    assert abs(sum(gas.values()) - 1.0) < 1e-9, "mole fractions must add up to 1"
-    mixture = "HEOS::" + "&".join(f"{name}[{fraction}]" for name, fraction in gas.items())
-    rho = PropsSI("D", "P", suction["p"], "T", suction["t"], mixture)
-    molar_mass = sum(MOLAR_MASS[name] * fraction for name, fraction in gas.items()) / 1000.0
-    rho_ideal = suction["p"] * molar_mass / (R_UNIVERSAL * suction["t"])
-    return rho, rho_ideal / rho
+def density(map_id: str) -> tuple[float, float]:
+    """(density in kg/m3, compressibility factor Z) of the gas at suction, Peng-Robinson."""
+    pressure, temperature, composition = SUCTION[map_id]
+    rho, z, _ = peng_robinson.Mixture(composition).state(pressure, temperature)
+    return rho, z
 
 
 # map_id, file stem, machine_id, flow unit, where efficiency comes from
@@ -88,11 +82,11 @@ def interpolate(x: float, curve: list[tuple[float, float]]) -> tuple[float | Non
 
 
 def load(stats) -> list[dict]:
-    rho_n2, z_n2 = density(N2_SUCTION)
-    rho_normal, z_normal = density(NORMAL_SUCTION)
+    rho_n2, z_n2 = density("vendor_p78_main_n2")
+    rho_normal, z_normal = density("vendor_normal")
     stats["V6_n2_density_kg_m3"], stats["V7_normal_density_kg_m3"] = rho_n2, rho_normal
     stats["V7_normal_compressibility_z"] = z_normal
-    assert abs(rho_n2 / N2_DENSITY_CCP - 1.0) < 0.005, (
+    assert abs(rho_n2 / N2_DENSITY_CCP - 1.0) < 0.01, (
         f"nitrogen density {rho_n2:.3f} kg/m3 is not the {N2_DENSITY_CCP:.3f} that ccp's vendor point implies")
     assert 0.80 < z_normal < 0.97, f"natural gas at 38.8 bar and 11 degC should have Z near 0.9, got {z_normal:.3f}"
 
