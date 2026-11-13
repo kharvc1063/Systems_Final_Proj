@@ -29,6 +29,9 @@ Stages are added here as they are built.
 | Downloaded inputs | `data/` |
 | NASA hand transcriptions | `raw/` |
 | Checksums of every input | `SHA256SUMS` |
+| Models: held-out predictions for every fold (`uv run python model.py`) | `model.py` |
 
 ## AI disclosure
 Used Claude AI to format and grammar check comments
+
+I used Claude to draft `model.py`, and can explain any of it.
