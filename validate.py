@@ -119,7 +119,11 @@ def main():
     flagged = with_reasons(records)
     kept = flagged.filter(pl.col("reason") == "").drop("reason")
     quarantined = flagged.filter(pl.col("reason") != "")
-    assert kept.height + quarantined.height == records.height, "kept + quarantined must equal records in"
+    # points a loader already rejected, with its reason (for example DATED rule D8)
+    rejected = [pl.read_parquet(p) for p in sorted(common.PROCESSED.glob("rejected_*.parquet"))]
+    quarantined = pl.concat([quarantined, *rejected])
+    assert kept.height + quarantined.height == records.height + sum(r.height for r in rejected), \
+        "kept + quarantined must equal records in plus loader rejections"
 
     must_pass("clean.parquet", kept, RECORDS_SCHEMA)
     kept.write_parquet(CLEAN_FILE)

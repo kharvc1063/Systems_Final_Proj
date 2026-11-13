@@ -32,11 +32,11 @@ def main():
 
     records, per_line = [], {}
     for r in rows:
-        for part in ("stage", "rotor"):                                               # N1
+        for part in ("stage", "rotor"):
             pr, tr = float(r[f"{part}_pr"]), float(r[f"{part}_tr"])
             eff_printed = float(r[f"{part}_eff_ad"])
 
-            mismatch = abs(convert.adiabatic_eff(pr, tr) - eff_printed)              # N5
+            mismatch = abs(convert.adiabatic_eff(pr, tr) - eff_printed)
             allowed = 0.0006 / (tr - 1.0) * eff_printed + 0.004     # the ratios are printed to 3 decimals
             assert mismatch <= allowed, (
                 f"stage {r['stage']} reading {r['reading']}: printed {part} efficiency {eff_printed}, "
@@ -51,10 +51,10 @@ def main():
                 "source": "nasa_tp1337",
                 "kind": "measured",
                 "machine_id": f"nasa_stage{r['stage']}",
-                "speed_rpm": float(r["panel_pct_speed"]) / 100.0 * DESIGN_RPM,      # N2
-                "flow_acfm": float(convert.mass_flow_to_acfm(float(r["airflow_orifice"]))),   # N3
-                "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),             # N4
-                "eff_poly": float(convert.poly_eff(pr, tr)),                        # N4
+                "speed_rpm": float(r["panel_pct_speed"]) / 100.0 * DESIGN_RPM,
+                "flow_acfm": float(convert.mass_flow_to_acfm(float(r["airflow_orifice"]))),
+                "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),
+                "eff_poly": float(convert.poly_eff(pr, tr)),
                 "eff_interpolated": False,
                 "source_row": int(r["reading"]),
             })
@@ -67,13 +67,13 @@ def main():
     
     for number, r in enumerate(rotor37, start=1):
         pr, eff_ad = float(r["rotor_pr"]), float(r["rotor_eff_ad"])
-        tr = 1.0 + (pr ** exponent - 1.0) / eff_ad                                  # R2
+        tr = 1.0 + (pr ** exponent - 1.0) / eff_ad
         per_line[("nasa_rotor37", r["pct_design_speed"])] = per_line.get(("nasa_rotor37", r["pct_design_speed"]), 0) + 1
         records.append({
-            "map_id": "nasa_rotor37",                                               # R1
+            "map_id": "nasa_rotor37",
             "source": "nasa_rotor37",
             "kind": "measured",
-            "machine_id": "nasa_stage37",                                           # R3
+            "machine_id": "nasa_stage37",
             "speed_rpm": float(r["pct_design_speed"]) / 100.0 * DESIGN_RPM,
             "flow_acfm": float(convert.mass_flow_to_acfm(float(r["flow_kg_s"]))),
             "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),

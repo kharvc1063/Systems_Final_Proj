@@ -53,7 +53,7 @@ CURVE_SETS = [
 ]
 
 def number(text: str) -> float:
-    return float(text.strip().replace(",", "."))                    # V3
+    return float(text.strip().replace(",", "."))
 
 
 def read_curve(path, stats) -> dict[float, list[tuple[int, float, float]]]:
@@ -63,10 +63,10 @@ def read_curve(path, stats) -> dict[float, list[tuple[int, float, float]]]:
     with open(path, newline="") as f:
         reader = csv.reader(f)
         for row in reader:
-            if not row or not row[0].strip():                       # V2
+            if not row or not row[0].strip():
                 stats["V2_blank_rows"] += 1
                 continue
-            if row[0].strip().lower() == "x":                       # V1
+            if row[0].strip().lower() == "x":
                 speed = number(row[1])
                 assert speed not in lines, f"{path.name}: speed {speed} appears twice"
                 lines[speed] = []
@@ -99,7 +99,7 @@ def load(stats) -> list[dict]:
     to_acfm = {
         "m3/h": convert.flow_m3_h_to_acfm,
         "m3/min": convert.flow_m3_min_to_acfm,
-        "kg/h": lambda kg_h: convert.flow_m3_h_to_acfm(kg_h / rho_normal),           # V7
+        "kg/h": lambda kg_h: convert.flow_m3_h_to_acfm(kg_h / rho_normal),
     }
 
     records = []
@@ -109,8 +109,8 @@ def load(stats) -> list[dict]:
         for speed, points in head.items():
             curve = sorted((x, y) for _, x, y in other.get(speed, []))
             for row_number, flow, head_kj_per_kg in points:
-                value, interpolated = interpolate(flow, curve)                      # V4, V5
-                if value is not None and eff_from == "power_shaft":                 # V6
+                value, interpolated = interpolate(flow, curve)
+                if value is not None and eff_from == "power_shaft":
                     losses_kw = N2_LOSSES_KW * (speed / N2_LOSSES_RPM) ** 2.5
                     mass_flow_kg_s = flow / 60.0 * rho_n2
                     value = mass_flow_kg_s * head_kj_per_kg / (value - losses_kw)   # kJ/s over kW

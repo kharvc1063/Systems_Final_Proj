@@ -10,11 +10,13 @@ import load_vendor
 import load_nasa
 import validate
 import split
+import load_ncp01
 
 STAGES = [
     ("load_vendor.py", load_vendor.main),
     ("load_dated.py", load_dated.main),
     ("load_nasa.py", load_nasa.main),
+    ("load_ncp01.py", load_ncp01.main),
     ("validate.py: point rules", validate.main),
     ("build.py", build.main),
     ("validate.py: contract tables", validate.tables),
@@ -23,7 +25,6 @@ STAGES = [
 
 for name, run in STAGES:
     start = time.perf_counter()
-    print(f"\n== {name}")
     print(f"\n== {name}")
     run()
     print(f"   ({time.perf_counter() - start:.1f} s)")

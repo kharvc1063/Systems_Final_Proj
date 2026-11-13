@@ -157,7 +157,14 @@ def main():
         "eff_interpolated": [False] * kept.height,
         "source_row": kept["cond_id"].to_list(),
     }, schema=common.RECORDS)
-    records.write_parquet(common.PROCESSED / "records_dated.parquet")
+    
+    below = np.isfinite(poly["eff_poly"]) & (poly["eff_poly"] < c["comp_eta_tt"])
+    stats["D8_quarantined"] = int(below.sum())
+    mask = pl.Series(below.tolist())
+    records.filter(~mask).write_parquet(common.PROCESSED / "records_dated.parquet")
+    records.filter(mask).with_columns(
+        reason=pl.lit("D8 polytropic efficiency below isentropic")
+    ).write_parquet(common.PROCESSED / "rejected_dated.parquet")
 
     (common.RESULTS / "load_dated.json").write_text(json.dumps(stats, indent=2))
     for key, value in stats.items():
