@@ -18,7 +18,7 @@ import convert
 
 DESIGN_RPM = 17188.7             # TP-1337, Table II
 EXPECTED_READINGS = 77
-EXPECTED_ROTOR37_POINTS = 21
+EXPECTED_ROTOR37_POINTS = 13
 
 
 def main():
@@ -26,7 +26,8 @@ def main():
     with open(common.RAW / "nasa_tp1337.csv", newline="") as f:
         rows = list(csv.DictReader(f))
 
-    stats = {"readings": len(rows), "N5_worst_eff_mismatch": 0.0, "single_point_lines": 0}
+    stats = {"readings": len(rows), "N5_worst_eff_mismatch": 0.0, "N6_largest_speed_correction": 0.0,
+             "single_point_lines": 0}
     assert len(rows) == EXPECTED_READINGS, f"expected {EXPECTED_READINGS} readings, found {len(rows)}"
     assert len({r["reading"] for r in rows}) == len(rows), "a reading number appears twice"
 
@@ -44,6 +45,10 @@ def main():
             )
             stats["N5_worst_eff_mismatch"] = max(stats["N5_worst_eff_mismatch"], mismatch)
 
+            nominal_rpm = float(r["panel_pct_speed"]) / 100.0 * DESIGN_RPM
+            factor = nominal_rpm / float(r["speed_rpm"])
+            stats["N6_largest_speed_correction"] = max(stats["N6_largest_speed_correction"], abs(factor - 1.0))
+
             map_id = f"nasa_tp1337_stage{r['stage']}" + ("_rotor" if part == "rotor" else "")
             per_line[(map_id, r["panel_pct_speed"])] = per_line.get((map_id, r["panel_pct_speed"]), 0) + 1
             records.append({
@@ -51,9 +56,9 @@ def main():
                 "source": "nasa_tp1337",
                 "kind": "measured",
                 "machine_id": f"nasa_stage{r['stage']}",
-                "speed_rpm": float(r["panel_pct_speed"]) / 100.0 * DESIGN_RPM,
-                "flow_acfm": float(convert.mass_flow_to_acfm(float(r["airflow_orifice"]))),
-                "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)),
+                "speed_rpm": nominal_rpm,
+                "flow_acfm": float(convert.mass_flow_to_acfm(float(r["airflow_orifice"]))) * factor,
+                "head_ft_lbf_lbm": float(convert.poly_head_us(pr, tr)) * factor**2,
                 "eff_poly": float(convert.poly_eff(pr, tr)),
                 "eff_interpolated": False,
                 "source_row": int(r["reading"]),

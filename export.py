@@ -265,15 +265,18 @@ def nasa_rows(points: list[dict], source_of: dict) -> tuple[list[dict], list[dic
                 "line_id": percent, "speed": p["speed_rpm"], "speed_units": "rpm", "hnn": p["hnn"],
                 "head_type": "polytropic", "surge_flag": int(i == 0),
             })
+
+            head_as_read = float(convert.poly_head_us(raw["pr"], raw["tr"]))
+
             reading_rows.append({
                 "source": SOURCE_NAME[source_of[p["map_id"]]], "map_id": his_id, "machine": "axial",
                 "reading": p["source_row"], "speed_rpm": raw["rpm"], "speed_pct": raw["pct"],
                 "mass_lbm_min": raw["kg_s"] * KG_S_TO_LBM_MIN,
                 "acfm": raw["kg_s"] / RHO_AIR * convert.CFM_PER_M3_S,
                 "pressure_ratio": raw["pr"], "temp_ratio": raw["tr"], "eff_isentropic": raw["eff_ad"],
-                "head_poly_ftlbf_lbm": p["head_ft_lbf_lbm"], "eff_poly": p["eff_poly"],
+                "head_poly_ftlbf_lbm": head_as_read, "eff_poly": p["eff_poly"],
                 "head_is_ftlbf_lbm": ZRT_M_AIR * k / (k - 1.0) * (raw["pr"] ** ((k - 1.0) / k) - 1.0),
-                "hnn": p["head_ft_lbf_lbm"] / raw["rpm"] ** 2,
+                "hnn": head_as_read / raw["rpm"] ** 2,
             })
     return long_rows, reading_rows
 

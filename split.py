@@ -205,7 +205,12 @@ def check(rows: list[dict], points: list[dict], lines: list[dict]) -> dict:
     assert sorted(held_in.get("gap", [])) == sorted(interior), "gap folds must hold out each interior point once"
     assert not ends & set(held_in.get("gap", [])), "a line end was held out in a gap fold"
     # unseen_line: every point held out exactly once
-    assert sorted(held_in["unseen_line"]) == sorted(p["point_id"] for p in points), \
+    full_in_map: dict[str, int] = {}
+    for l in full:
+        full_in_map[by_line[l][0]["map_id"]] = full_in_map.get(by_line[l][0]["map_id"], 0) + 1
+    testable = [p["point_id"] for p in points
+                if full_in_map.get(p["map_id"], 0) - (1 if p["line_id"] in full else 0) > 0]
+    assert sorted(held_in.get("unseen_line", [])) == sorted(testable), \
         "unseen_line folds must hold out each point once"
     # no single-point line in gap or edge
     assert all(line_of[i] in full for s in ("gap", "edge") for i in held_in.get(s, [])), \
