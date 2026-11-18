@@ -94,6 +94,11 @@ the prompt keep full precision.
 unit's training range. The models extrapolate there, so the verdict keeps its direction but is
 marked unconfirmed. A unit with no test records (D) is refused before any verdict.
 
+**In-range verdict**: when a window is unconfirmed, `assess_unit` also returns `in_range`, the same
+rule with the same thresholds on only the records whose inputs are all inside the training range.
+There the models interpolate, so this part can be trusted. It describes the unit at its usual
+operating conditions, not at the new ones, and the copilot says so.
+
 Causes are offered only after a below/above or unconfirmed verdict, from a fixed list C1 to C5,
 never ranked, always with "consistent with, but does not prove". C1 (operating point outside the
 training range) is labelled a model limitation; C5 is a fixed sentence saying mechanical causes
@@ -104,6 +109,8 @@ training range) is labelled a model limitation; C5 is a fixed sentence saying me
 - `BAND_PP = 1.0` pp is a judgment call, not a published field-efficiency uncertainty.
 - The training range is each input's own min and max, so a combination of inputs that never
   occurred together in training is not caught.
+- The in-range verdict uses records selected by operating point, so it cannot say how the unit
+  performs at the new (out-of-range) conditions.
 - Only the efficiency model is used; the flow model was too weak to support claims.
 - The copilot's numbers come from the frozen `model.py` predictions, not from the fits a user makes
   in Regression Studio (which use random or speedline splits with no timestamps).
@@ -112,13 +119,16 @@ training range) is labelled a model limitation; C5 is a fixed sentence saying me
 
 What the copilot says today, from `assess_unit`:
 
-| Unit | Verdict |
-|---|---|
-| A | running better than its training-period expectation |
-| B | whole test period inconclusive; October to November below expectation but unconfirmed (head below the training range in 68 of 94 records) |
-| C | no clear change |
-| D | refused: no steady records in the test period |
-| E | inconclusive |
+| Unit | Whole test period | Inside the training range (when unconfirmed) |
+|---|---|---|
+| A | running better than its training-period expectation (median -1.97 pp, all 8 methods agree) | not needed: 35% of records outside |
+| B | inconclusive, unconfirmed: 55% of records outside the range (head down to 20,581 against a training minimum of 24,495) | **below expectation on 79 of 174 records, median +1.88 pp, all 8 methods agree (+1.31 to +2.25)** |
+| C | no clear change | not needed: 29% of records outside |
+| D | refused: 104 steady records, all from 1 Jan to 7 Jul 2019; its 3 test-period records (22 to 24 Jul 2020) are unsteady (F6), so there is nothing to compare its model with | |
+| E | inconclusive, unconfirmed: 56% of records outside (head down to 19,548 against 24,987) | still inconclusive (methods from -0.56 to +0.85 pp) |
+
+B and E ran at lower head from July 2020 than at any time in the training data, even counting
+unsteady records: a real change in operation, not an effect of the data split.
 
 Evaluation results (35 cases, grounding, refusals, baseline without tools): [`EVAL.md`](EVAL.md).
 

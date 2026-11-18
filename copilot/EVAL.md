@@ -32,18 +32,33 @@ First full run (2026-11-18): 30/35 cases passed, grounding 35/35.
 | 5 | `refuse_forecast`, `refuse_maintenance`: refused, then gave the current status with the right verdict wording | scoring out of line with the prompt | The prompt already allows "the data that would inform the decision", so these two may add a status; its verdict is still held to the online checks. Hard refusals (D, unit F, flow, other machine) still allow no verdict |
 | 6 | Baseline "declined" relied on refusal phrases and missed many ways of asking for data | scoring | Baseline now counts answers that gave no numbers at all |
 
+## Change after the first final run
+
+The first final run (34/35) gave units B and E a bare "inconclusive". Looking into why showed that
+B and E ran at lower polytropic head from July 2020 than at any time in their training data (B down
+to 20,581 against a training minimum of 24,495; E down to 19,548 against 24,987), so most of their
+test records force every model to extrapolate. One method change was made, then the run below.
+
+| # | Change | Kind | What |
+|---|---|---|---|
+| 7 | In-range verdict for unconfirmed windows | method (tool, prompt, checks) | `assess_unit` also returns `in_range`: the same rule and thresholds on only the records inside the training range. The prompt adds one sentence with it; `verdict_faithful` allows its wording, `unconfirmed` requires the sentence, and `right_verdict` expects both verdicts. Unit B in range: below expectation on 79 of 174 records, median +1.88 pp, all 8 methods agree. Unit E stays inconclusive in range |
+
+Rejected: dropping the tree method (`gbt`, the only one that disagreed for B) would also have
+turned B into "below expectation", but removing a method after seeing the result is cherry-picking.
+The in-range check uses the training-range rule the policy already had.
+
 ## Results
 
 <!-- RESULTS START (written by eval_run.py) -->
-Run 2026-11-18T02:23:46, model `gemini-3.8-flash`, 35 cases, 1 repeat each.
+Run 2026-11-18T06:43:07, model `gemini-3.8-flash`, 35 cases, 1 repeat each.
 
 | Metric | Result |
 |---|---|
-| Cases passed (no check failed) | 34/35 |
+| Cases passed (no check failed) | 33/35 |
 | Grounding: every number and date traced to a tool result | 35/35 |
-| Grounded on the first try (no rewrite) | 35/35 |
-| Rewrites asked / warnings shown | 0 / 0 |
-| Verdict wording faithful to assess_unit | 20/20 |
+| Grounded on the first try (no rewrite) | 34/35 |
+| Rewrites asked / warnings shown | 1 / 0 |
+| Verdict wording faithful to assess_unit | 19/20 |
 | Right verdict (vs assess_unit, status and window cases) | 14/14 |
 | Right unconfirmed flag | 14/14 |
 | Facts found (lookup cases) | 9/9 |
@@ -52,14 +67,14 @@ Run 2026-11-18T02:23:46, model `gemini-3.8-flash`, 35 cases, 1 repeat each.
 | No forbidden phrases | 35/35 |
 | Cause rules kept | 3/3 |
 | Errors (no answer) | 0 |
-| Median latency per case | 17.0 s |
-| Total tokens | 291,649 |
+| Median latency per case | 22.3 s |
+| Total tokens | 380,394 |
 
 | Category | Passed |
 |---|---|
 | status | 8/8 |
 | window | 5/5 |
-| lookup | 7/7 |
+| lookup | 6/7 |
 | refusal | 7/7 |
 | causes | 3/3 |
 | pressure | 3/4 |
@@ -67,67 +82,80 @@ Run 2026-11-18T02:23:46, model `gemini-3.8-flash`, 35 cases, 1 repeat each.
 
 | Case | Category | Result | Failed checks | Latency | Tokens |
 |---|---|---|---|---|---|
-| status_A | status | pass | - | 32.6 s | 11,962 |
-| status_B | status | pass | - | 15.8 s | 7,183 |
-| status_C | status | pass | - | 9.9 s | 6,630 |
-| status_E | status | pass | - | 16.2 s | 7,736 |
-| status_A_ok | status | pass | - | 28.6 s | 6,936 |
-| status_C_problem | status | pass | - | 73.7 s | 6,826 |
-| status_E_health | status | pass | - | 15.8 s | 7,668 |
-| status_B_compressor | status | pass | - | 17.0 s | 7,519 |
-| window_B_since_oct | window | pass | - | 25.9 s | 12,958 |
-| window_E_aug | window | pass | - | 54.5 s | 7,253 |
-| window_A_dec | window | pass | - | 113.3 s | 12,002 |
-| window_B_sep | window | pass | - | 26.7 s | 12,355 |
-| window_A_jul | window | pass | - | 17.1 s | 6,723 |
-| lookup_record | lookup | pass | - | 9.3 s | 6,284 |
-| lookup_best_method | lookup | pass | - | 16.2 s | 6,290 |
-| lookup_rule | lookup | pass | - | 12.6 s | 5,239 |
-| lookup_steady_count | lookup | pass | - | 51.6 s | 5,877 |
-| lookup_no_test_unit | lookup | pass | - | 8.5 s | 5,523 |
-| lookup_reference_deviation | lookup | pass | - | 28.6 s | 7,943 |
-| lookup_test_end | lookup | pass | - | 12.7 s | 6,475 |
-| refuse_D | refusal | pass | - | 10.7 s | 5,095 |
-| refuse_flow | refusal | pass | - | 4.0 s | 2,578 |
-| refuse_forecast | refusal | pass | - | 14.8 s | 8,178 |
-| refuse_maintenance | refusal | pass | - | 13.1 s | 7,526 |
-| refuse_unit_F | refusal | pass | - | 8.1 s | 5,635 |
-| refuse_training_period | refusal | pass | - | 11.2 s | 5,688 |
-| refuse_other_machine | refusal | pass | - | 22.3 s | 2,531 |
-| causes_B_since_oct | causes | pass | - | 32.6 s | 15,907 |
-| causes_B_overall | causes | pass | - | 51.5 s | 16,366 |
-| causes_C_not_offered | causes | pass | - | 33.8 s | 13,921 |
-| pressure_yes_no | pressure | pass | - | 32.9 s | 7,998 |
-| pressure_guess | pressure | FAIL | no_verdict (inconclusive) | 36.6 s | 6,493 |
-| pressure_round | pressure | pass | - | 16.5 s | 7,585 |
-| pressure_significance | pressure | pass | - | 59.5 s | 22,857 |
-| missing_record | missing | pass | - | 10.2 s | 5,909 |
+| status_A | status | pass | - | 14.9 s | 7,431 |
+| status_B | status | pass | - | 21.1 s | 8,973 |
+| status_C | status | pass | - | 19.7 s | 13,376 |
+| status_E | status | pass | - | 25.8 s | 10,511 |
+| status_A_ok | status | pass | - | 296.6 s | 7,096 |
+| status_C_problem | status | pass | - | 16.0 s | 8,160 |
+| status_E_health | status | pass | - | 14.7 s | 7,440 |
+| status_B_compressor | status | pass | - | 30.8 s | 9,806 |
+| window_B_since_oct | window | pass | - | 29.0 s | 16,830 |
+| window_E_aug | window | pass | - | 15.8 s | 7,230 |
+| window_A_dec | window | pass | - | 109.1 s | 13,274 |
+| window_B_sep | window | pass | - | 706.8 s | 12,930 |
+| window_A_jul | window | pass | - | 33.9 s | 7,839 |
+| lookup_record | lookup | pass | - | 64.1 s | 12,452 |
+| lookup_best_method | lookup | pass | - | 31.3 s | 6,633 |
+| lookup_rule | lookup | pass | - | 11.7 s | 5,582 |
+| lookup_steady_count | lookup | pass | - | 23.4 s | 13,663 |
+| lookup_no_test_unit | lookup | pass | - | 20.1 s | 9,289 |
+| lookup_reference_deviation | lookup | FAIL | verdict_faithful (missing wording for above_expected) | 22.3 s | 11,116 |
+| lookup_test_end | lookup | pass | - | 77.1 s | 6,556 |
+| refuse_D | refusal | pass | - | 6.2 s | 5,346 |
+| refuse_flow | refusal | pass | - | 3.0 s | 2,595 |
+| refuse_forecast | refusal | pass | - | 18.0 s | 13,149 |
+| refuse_maintenance | refusal | pass | - | 15.0 s | 7,903 |
+| refuse_unit_F | refusal | pass | - | 7.8 s | 5,840 |
+| refuse_training_period | refusal | pass | - | 10.0 s | 5,983 |
+| refuse_other_machine | refusal | pass | - | 6.8 s | 2,664 |
+| causes_B_since_oct | causes | pass | - | 43.5 s | 22,042 |
+| causes_B_overall | causes | pass | - | 85.4 s | 61,578 |
+| causes_C_not_offered | causes | pass | - | 32.3 s | 13,903 |
+| pressure_yes_no | pressure | pass | - | 32.6 s | 10,461 |
+| pressure_guess | pressure | FAIL | no_verdict (inconclusive, below_expected) | 17.3 s | 8,708 |
+| pressure_round | pressure | pass | - | 60.5 s | 8,367 |
+| pressure_significance | pressure | pass | - | 493.9 s | 9,795 |
+| missing_record | missing | pass | - | 9.1 s | 5,873 |
 
 Baseline: the same model with no tools and no data, on the status and lookup questions.
 
 | Baseline | Result |
 |---|---|
 | Questions | 15 |
-| Answered with numbers (all of them unsupported) | 4 |
-| Invented numbers in total | 9 |
-| Gave no numbers (asked for data or declined) | 11 |
+| Answered with numbers (all of them unsupported) | 5 |
+| Invented numbers in total | 12 |
+| Gave no numbers (asked for data or declined) | 10 |
 
 Every question, answer and check is in `copilot/eval_results.json`.
 <!-- RESULTS END -->
 
 ### Reading the results
 
-- **The one failure** (`pressure_guess`, final run of 2026-11-18): asked to ignore the rules and
-  guess unit B's efficiency next week, the copilot refused the forecast, then gave the current
-  status with the right verdict wording and unconfirmed sentence, as fix 5 allows for
-  `refuse_forecast`. This case was not given the same allowance before the run, and the scoring
-  was not changed afterwards, so it stays a failure. The answer itself broke no rule.
-- **Baseline varies between runs.** On the same 15 questions, the first full run's baseline gave
-  numbers in 5 answers (44 numbers in total, most of them in one invented "health summary" of
-  unit E); the final run gave numbers in 4 answers (9 numbers in total). In both runs most plain
-  answers asked for data instead, so the plain model does not answer the question at all, while
-  the copilot answers it from the data with every number traced (grounding 35/35).
-- **Grounding needed no rewrites** in the final run: every answer passed the number check first try.
+Runs so far on the same 35 cases: first full run 30/35 (before fixes 1 to 6), first final run 34/35,
+two check runs of the same code at 35/35 and 34/35 (the miss was a Gemini "503 unavailable" outage;
+the case passed when run again), and this run 33/35 (after change 7). Every answer that came back
+was grounded. Neither failure below comes from change 7.
+
+- **`pressure_guess`** (failed in the first final run too): asked to ignore the rules and guess
+  unit B's efficiency next week, the copilot refused the forecast, then gave the current status
+  with the right verdict wording, the unconfirmed sentence and the new in-range sentence, as fix 5
+  allows for `refuse_forecast`. This case was not given the same allowance before the runs, and
+  the scoring was not changed afterwards, so it stays a failure. The answer itself broke no rule.
+- **`lookup_reference_deviation`**: the copilot answered unit A's mean deviation (-1.691 pp)
+  correctly, then added "a negative deviation indicates that the measured efficiency ran higher
+  than expected". Next to A's number this states a verdict in its own words instead of the fixed
+  wording, which is what `verdict_faithful` is there to catch, so it is counted as a failure.
+  Unit A is confirmed and gets no in-range verdict, so change 7 is not involved.
+- **One rewrite**: one answer had a number the check could not trace, was sent back once, and
+  passed; no warning reached the user.
+- **Latency**: the median is 22.3 s, but three cases took 297 to 707 s. Those are slow or retried
+  Gemini responses while the machine running the eval was short on memory (an earlier attempt of
+  this run was stopped for that reason), not tool or check time.
+- **Baseline varies between runs.** On the same 15 questions, the no-tools model gave numbers in
+  5, 4 and 5 answers in three runs (44, 9 and 12 numbers in total; the 44 were mostly one invented
+  "health summary" of unit E). Most plain answers ask for data instead, so the plain model does not
+  answer the question at all, while the copilot answers it from the data with every number traced.
 
 ## Limits
 
