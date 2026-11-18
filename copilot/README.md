@@ -33,8 +33,14 @@ question ──> Gemini ──(tool calls)──> registry.py ──> tools.py �
                 ^                                         │        processed/field.parquet
                 └───────────── tool results (JSON) <──────┘
 answer text ──> guard.py number check ──(fails)──> one rewrite request ──(still fails)──> warning
-            ──> checks.py online checks ──> quality panel + results/copilot_online_log.jsonl
+            ──> checks.py online checks ──> Answer checks panel + results/copilot_online_log.jsonl
 ```
+
+The window: unit status sidebar (left, from `assess_unit` at startup, no LLM call), the selected
+unit's efficiency chart above the answer cards (middle), and the Answer checks panel (right).
+Every number on a card outside the answer text (chip, period, tiles) comes from the `assess_unit`
+result through `ui_format.py`, which rounds for the screen only; the tools, the number check and
+the prompt keep full precision.
 
 | File | Job |
 |---|---|
@@ -47,7 +53,11 @@ answer text ──> guard.py number check ──(fails)──> one rewrite reque
 | `agent.py` | The loop: question, tool rounds (max 6), number check, rewrite once |
 | `llm.py`, `config.py` | Vertex AI connection; settings from `.env` |
 | `checks.py` | Online quality checks, shared by the window and the eval |
-| `ui_tk.py` | The Tkinter window with the quality panel |
+| `ui_tk.py` | The Tkinter window: header, unit sidebar, transcript, Answer checks panel, status and input |
+| `ui_cards.py` | Question bubbles and answer cards (`card_model()` decides the content, tested without a window) |
+| `ui_chart.py` | The efficiency chart of the selected unit (matplotlib, imported only when drawing) |
+| `ui_format.py` | Display formatting: signed pp, whole percents, "6 Jul 2020" dates, plain variable names, status chips |
+| `ui_theme.py` | Every colour, font and spacing value; text measuring without Tk font objects |
 | `eval_cases.py`, `eval_score.py`, `eval_run.py` | The offline evaluation |
 
 ### Tools
