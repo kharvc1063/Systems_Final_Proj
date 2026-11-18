@@ -180,8 +180,8 @@ def forward_wheel(widget: tk.Misc, target: tk.Text):
 class Pill(tk.Canvas):
     """A rounded coloured label: the status chip."""
 
-    def __init__(self, parent, text: str, colour: str, bg: str):
-        w = th.measure(parent, th.SECONDARY_BOLD, text) + 2 * th.M - 4
+    def __init__(self, parent, text: str, colour: str, bg: str, min_width: int = 0):
+        w = max(th.measure(parent, th.SECONDARY_BOLD, text) + 2 * th.M - 4, min_width)
         h = th.linespace(parent, th.SECONDARY_BOLD) + th.S
         super().__init__(parent, width=w, height=h, bg=bg, highlightthickness=0)
         r = h

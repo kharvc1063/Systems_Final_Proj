@@ -7,13 +7,20 @@ on a queue and the window checks the queue every 100 ms with after(), the same p
 Regression_Studio.py uses for training. Only the main thread touches the widgets: Tk is not
 thread-safe, like a C GUI loop that must not be called from an interrupt handler.
 
+Garbage collection is paused while a worker runs (gc.disable in ask, gc.enable + gc.collect in
+_poll). Python's cycle collector runs on whichever thread allocates, and objects that wrap a Tk
+resource (matplotlib's chart image, fonts) delete it in their destructor: freed on the worker
+thread, that Tcl call aborts the whole process (Windows fatal exception 0x80000003). With the
+pause, such objects are only ever freed on the Tk thread.
+
 Questions and answers are cards (copilot/ui_cards.py) embedded in a Text widget that scrolls
 them. What a card shows is decided by ui_cards.card_model(), tested without a window.
 
-The quality panel on the right shows the online checks of copilot/checks.py for the last answer,
-and a running count for the conversation. The worker thread also appends each answer to
-results/copilot_online_log.jsonl (checks.append_log), so the UI never waits on the disk.
+The Answer checks panel on the right shows the online checks of copilot/checks.py for the last
+answer as badges, with the conversation's pass count on top and latency, tools and tokens below.
+The worker thread also appends each answer to results/copilot_online_log.jsonl (checks.append_log), so the UI never waits on the disk.
 """
+import gc
 import json
 import queue
 import threading
@@ -27,9 +34,9 @@ from copilot.ui_cards import markdown_segments, meta_line  # noqa: F401  (used b
 from copilot import ui_format as fmt
 from copilot import ui_theme as th
 
-PANEL_WIDTH = th.PANEL_WIDTH
 BUTTON = th.BUTTON
-SYMBOL = {checks.PASS: ("✔", th.GOOD), checks.FAIL: ("✖", th.FAIL), checks.NA: ("–", th.NONE)}
+BADGE = {checks.PASS: ("✓", th.GOOD), checks.FAIL: ("✕", th.FAIL), checks.NA: ("n/a", th.NONE)}
+PANEL_TITLE = "Answer checks"
 POLL_MS = 100
 UNITS = ("A", "B", "C", "D", "E")
 QUICK = {u: f"How is unit {u} doing?" for u in UNITS}
@@ -44,6 +51,24 @@ INTRO = ("Ask about the efficiency of units A to E, or pick a unit on the left. 
 # ---------------------------------------------------------------------------
 # formatting, no widgets
 # ---------------------------------------------------------------------------
+def footer_text(answer: agent.Answer) -> str:
+    """'11.7 s · 1 tool call · 7,414 tokens · no rewrite' under the checks."""
+    m = checks.metrics(answer)
+    parts = [f"{m['latency_s']:.1f} s" if m["latency_s"] is not None else "time n/a",
+             f"{m['tool_calls']} tool call{'' if m['tool_calls'] == 1 else 's'}",
+             f"{m['tokens']:,} tokens" if m["tokens"] else "tokens n/a",
+             "rewritten once" if m["rewritten"] else "no rewrite"]
+    return " · ".join(parts)
+
+
+def session_line(passed: int, answered: int) -> tuple[str, str, str]:
+    """(big text, small text, tone) for the conversation's pass count."""
+    if not answered:
+        return "–", "No answers yet in this conversation", "none"
+    tone = "good" if passed == answered else "fail"
+    return f"{passed} of {answered}", f"answer{'' if answered == 1 else 's'} passed every check", tone
+
+
 def quality_rows(answer: agent.Answer) -> list[tuple[str, str, str]]:
     """(status, label, detail) for each online check of one answer."""
     return [(c.status, checks.LABELS[c.name], c.detail) for c in checks.online_checks(answer)]
@@ -65,6 +90,14 @@ def sidebar_width(win: tk.Misc) -> int:
     chips = [chip for _, chip in fmt.CHIP.values()] + ["No baseline", "Failed"]
     chip = max(th.measure(win, th.SECONDARY_BOLD, c) for c in chips)
     return max(SIDEBAR_MIN_WIDTH, th.XS + DOT + 3 * th.S + 4 + name + th.M + chip + th.S + th.XS + 2)
+
+
+def panel_width(win: tk.Misc) -> int:
+    """Wide enough for a badge and the longest check label on one line, measured with the real
+    fonts (like sidebar_width), and never narrower than ui_theme.PANEL_WIDTH."""
+    badge = th.measure(win, th.SECONDARY_BOLD, "n/a") + 2 * th.M - 4
+    label = max(th.measure(win, th.SECONDARY, text) for text in checks.LABELS.values())
+    return max(th.PANEL_WIDTH, 2 * th.M + badge + th.S + label + th.S + 2)
 
 
 def unit_statuses() -> dict[str, fmt.Status]:
@@ -104,7 +137,7 @@ class CopilotWindow:
         buttons.pack(side=tk.RIGHT, padx=th.L, pady=th.M)
         self.new_button = th.header_button(buttons, "New conversation", self.new_conversation)
         self.new_button.pack(side=tk.RIGHT)
-        self.quality_button = th.header_button(buttons, "Hide quality", self.toggle_quality)
+        self.quality_button = th.header_button(buttons, "Hide checks", self.toggle_quality)
         self.quality_button.pack(side=tk.RIGHT, padx=(0, th.S))
         titles = tk.Frame(head, bg=th.HEADER_BG)
         titles.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(th.L, 0), pady=th.M)
@@ -143,7 +176,8 @@ class CopilotWindow:
         self.selected_unit: str | None = None
         self.build_sidebar()
         # packed first on the right, so it stays the rightmost column
-        self.quality = tk.Frame(body, width=PANEL_WIDTH, bg=th.CARD, highlightthickness=1,
+        self.panel_px = panel_width(self.win)
+        self.quality = tk.Frame(body, width=self.panel_px, bg=th.CARD, highlightthickness=1,
                                 highlightbackground=th.BORDER)
         self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0))
         self.quality.pack_propagate(False)       # keep the fixed width whatever the labels hold
@@ -226,39 +260,57 @@ class CopilotWindow:
     # ------------------------------------------------------------ quality panel
     def _panel_label(self, text, fg=th.TEXT, font=th.SECONDARY, pady=(0, 2)):
         tk.Label(self.quality, text=text, fg=fg, bg=th.CARD, font=font, anchor="w", justify="left",
-                 wraplength=PANEL_WIDTH - 2 * th.M).pack(fill=tk.X, padx=th.M, pady=pady)
+                 wraplength=self.panel_px - 2 * th.M).pack(fill=tk.X, padx=th.M, pady=pady)
 
     def show_quality(self, answer: agent.Answer | None):
-        """Redraws the panel for the last answer (None: before the first answer)."""
+        """Redraws the panel: conversation pass count, a badge per check of the last answer,
+        and the answer's latency, tools and tokens as a footer (None: before the first answer)."""
         for child in self.quality.winfo_children():
             child.destroy()
         self.quality_labels = []                 # (status, label) shown, for the tests
-        self._panel_label("Answer quality", font=th.HEADING, pady=(th.M, th.S))
+        self._panel_label(PANEL_TITLE, font=th.HEADING, pady=(th.M, th.S))
+
+        big, small, tone = session_line(self.all_passed, self.answered)
+        self.session_count = big                 # for the tests
+        tk.Label(self.quality, text=big, font=th.TITLE, bg=th.CARD, fg=th.TONES[tone],
+                 anchor="w").pack(fill=tk.X, padx=th.M)
+        self._panel_label(small, fg=th.MUTED, pady=(0, th.M))
+        tk.Frame(self.quality, height=1, bg=th.BORDER).pack(fill=tk.X, padx=th.M, pady=(0, th.S))
+
+        footer = tk.Frame(self.quality, bg=th.CARD)     # packed at the bottom before the rows
+        footer.pack(side=tk.BOTTOM, fill=tk.X, padx=th.M, pady=(0, th.M))
         if answer is None:
-            self._panel_label("Checks on each answer appear here.", fg=th.MUTED)
-        else:
-            for status, label, detail in quality_rows(answer):
-                symbol, colour = SYMBOL[status]
-                self._panel_label(f"{symbol}  {label}", fg=colour)
-                if detail and status == checks.FAIL:
-                    self._panel_label(f"     {detail}", fg=th.MUTED, font=th.SECONDARY)
-                self.quality_labels.append((status, label))
-            self._panel_label("", pady=(2, 0))
-            for line in metric_lines(answer):
-                self._panel_label(line, fg=th.MUTED)
-        if self.answered:
-            self._panel_label(f"This conversation: {self.all_passed} of {self.answered} answers passed "
-                              "every check", fg=th.MUTED, pady=(10, 2))
-        self._panel_label("– means the check does not apply to this answer.", fg=th.MUTED,
-                          font=th.SECONDARY, pady=(th.M, th.XS))
+            self._panel_label("Each answer is checked as it arrives.", fg=th.MUTED)
+            return
+        self._panel_label("Last answer", font=th.SECONDARY_BOLD, fg=th.MUTED, pady=(0, th.XS))
+        badge_w = th.measure(self.quality, th.SECONDARY_BOLD, "n/a") + 2 * th.M - 4
+        for status, label, detail in quality_rows(answer):
+            text, colour = BADGE[status]
+            row = tk.Frame(self.quality, bg=th.CARD)
+            row.pack(fill=tk.X, padx=th.M, pady=2)
+            ui_cards.Pill(row, text, colour, th.CARD, min_width=badge_w).pack(side=tk.LEFT)
+            tk.Label(row, text=label, font=th.SECONDARY, bg=th.CARD,
+                     fg=th.MUTED if status == checks.NA else th.TEXT, anchor="w").pack(side=tk.LEFT, padx=(th.S, 0))
+            if detail and status == checks.FAIL:
+                tk.Label(self.quality, text=detail, font=th.SECONDARY, bg=th.CARD, fg=th.FAIL, anchor="w",
+                         justify="left", wraplength=self.panel_px - 2 * th.M - badge_w - th.S).pack(
+                    fill=tk.X, padx=(th.M + badge_w + th.S, th.M))
+            self.quality_labels.append((status, label))
+        tk.Frame(footer, height=1, bg=th.BORDER).pack(fill=tk.X, pady=(0, th.S))
+        self.footer_label = tk.Label(footer, text=footer_text(answer), font=th.SECONDARY, bg=th.CARD,
+                                     fg=th.MUTED, anchor="w", justify="left", wraplength=self.panel_px - 2 * th.M)
+        self.footer_label.pack(fill=tk.X)
+        tk.Label(footer, text="n/a: the check does not apply to this answer", font=th.SECONDARY, bg=th.CARD,
+                 fg=th.NONE, anchor="w", justify="left",
+                 wraplength=self.panel_px - 2 * th.M).pack(fill=tk.X, pady=(th.XS, 0))
 
     def toggle_quality(self):
         if self.quality.winfo_manager():
             self.quality.pack_forget()
-            self.quality_button.configure(text="Show quality")
+            self.quality_button.configure(text="Show checks")
         else:
             self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0), before=self.center)
-            self.quality_button.configure(text="Hide quality")
+            self.quality_button.configure(text="Hide checks")
 
     # ------------------------------------------------------------ helpers
     def _write_intro(self):
@@ -325,6 +377,7 @@ class CopilotWindow:
         self._add_card(ui_cards.QuestionBubble(self.text, question), f"You: {question}")
         self._set_busy(True)
         session = self.session
+        gc.disable()                             # see the module docstring; _poll turns it back on
         threading.Thread(target=self._worker, args=(session, question), daemon=True).start()
 
     def _worker(self, session, question: str):
@@ -341,10 +394,13 @@ class CopilotWindow:
 
     def _poll(self):
         if not self.win.winfo_exists():
+            gc.enable()                          # window closed while a worker ran
             return
         try:
             while True:
                 session, answer = self.results.get_nowait()
+                gc.enable()                      # the worker is done: collect here, on the Tk thread
+                gc.collect()
                 if session is self.session:         # drop answers from a conversation that was reset
                     self._show(answer)
                     self._set_busy(False)

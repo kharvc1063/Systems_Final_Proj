@@ -8,6 +8,7 @@ processed/predictions.parquet through data.predictions(), the same file and the 
 chart_data() is plain polars and is tested without matplotlib. matplotlib is not in uv.lock: it
 is imported only when a chart is drawn, and the window says how to add it when it is missing.
 """
+import gc
 import tkinter as tk
 from dataclasses import dataclass
 from datetime import datetime
@@ -92,6 +93,10 @@ class ChartPane(tk.Frame):
     def _clear(self):
         for child in self.body.winfo_children():
             child.destroy()
+        if self.canvas is not None:
+            # the old figure holds a Tk image in a reference cycle: free it now, on the Tk thread
+            self.canvas = self.figure = None
+            gc.collect()
         self.canvas = None
 
     def show_message(self, text: str):
@@ -138,7 +143,8 @@ class ChartPane(tk.Frame):
         ax.grid(axis="y", color=th.BORDER, linewidth=0.8)
         ax.set_axisbelow(True)
         legend = ax.legend(loc="lower left", fontsize=8, frameon=False, ncol=3, bbox_to_anchor=(0, 1.0),
-                           borderaxespad=0.2, handlelength=1.6)
+                           borderaxespad=0.2, handlelength=1.2, handletextpad=0.4,
+                           columnspacing=1.0)
         for text in legend.get_texts():
             text.set_color(th.MUTED)
         fig.subplots_adjust(left=0.055, right=0.99, top=0.84, bottom=0.15)

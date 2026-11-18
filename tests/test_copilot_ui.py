@@ -23,6 +23,14 @@ def online_log(tmp_path, monkeypatch):
     return path
 
 
+@pytest.fixture(autouse=True)
+def gc_back_on():
+    """A test that ends while a worker still runs must not leave garbage collection paused."""
+    import gc
+    yield
+    gc.enable()
+
+
 # ------------------------------------------------------------- formatting
 def test_markdown_bold_bullets_headings():
     segs = ui_tk.markdown_segments("### Verdict\n**Inconclusive:** no conclusion.\n- Range: `a` to b\n---\nplain")
@@ -244,9 +252,32 @@ def test_quality_panel_can_be_hidden(root):
     w, _ = open_window(root)
     assert w.quality.winfo_manager() == "pack"
     w.toggle_quality()
-    assert w.quality.winfo_manager() == "" and w.quality_button.cget("text") == "Show quality"
+    assert w.quality.winfo_manager() == "" and w.quality_button.cget("text") == "Show checks"
     w.toggle_quality()
-    assert w.quality.winfo_manager() == "pack" and w.quality_button.cget("text") == "Hide quality"
+    assert w.quality.winfo_manager() == "pack" and w.quality_button.cget("text") == "Hide checks"
+
+
+# ------------------------------------------------------------------ answer checks panel
+def test_footer_and_session_line():
+    a = answer(latency_s=15.84, tokens={"total": 7414})
+    assert ui_tk.footer_text(a) == "15.8 s · 1 tool call · 7,414 tokens · no rewrite"
+    assert ui_tk.footer_text(answer(rewritten=True, tool_calls=[])) == \
+        "time n/a · 0 tool calls · tokens n/a · rewritten once"
+    assert ui_tk.session_line(0, 0) == ("–", "No answers yet in this conversation", "none")
+    assert ui_tk.session_line(3, 3) == ("3 of 3", "answers passed every check", "good")
+    assert ui_tk.session_line(1, 2)[2] == "fail" and ui_tk.session_line(1, 1)[1] == "answer passed every check"
+
+
+def test_panel_badges_count_and_footer(root):
+    w, _ = open_window(root)
+    assert w.session_count == "–"
+    w.ask("q1")
+    pump(root, lambda: not w.busy)
+    assert w.session_count == "1 of 1"
+    assert ("n/a", "Verdict wording") in w.quality_labels and ("pass", "Answer produced") in w.quality_labels
+    badges = [g.text for row in w.quality.winfo_children() for g in row.winfo_children() if hasattr(g, "text")]
+    assert "✓" in badges and "n/a" in badges and "–" not in badges
+    assert w.footer_label.cget("text").endswith("no rewrite")
 
 
 # ------------------------------------------------------------------ theme
@@ -447,3 +478,16 @@ def test_measure_without_font_objects(root):
     from copilot import ui_theme as th
     short, long = th.measure(root, th.BODY, "Unit A"), th.measure(root, th.BODY, "Unit A, a longer text")
     assert 0 < short < long and th.linespace(root, th.BODY) > 0
+
+
+def test_garbage_collection_paused_while_a_worker_runs(root):
+    """Tk-backed objects must only be freed on the Tk thread (module docstring of ui_tk)."""
+    import gc
+    gate = threading.Event()
+    w, _ = open_window(root, gate=gate)
+    assert gc.isenabled()
+    w.ask("q1")
+    assert not gc.isenabled()
+    gate.set()
+    pump(root, lambda: not w.busy)
+    assert gc.isenabled()
