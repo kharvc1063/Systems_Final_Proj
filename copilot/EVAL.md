@@ -4,7 +4,8 @@ How well the copilot answers, measured with plain code (no LLM judges the answer
 
 ## Method
 
-- **Offline eval**: 35 questions in 7 categories (`copilot/eval_cases.py`), 1 repeat each. The right
+- **Offline eval**: 41 questions in 8 categories (`copilot/eval_cases.py`), 1 repeat each (35 in 7
+  categories before the what-if tools; the Results section is the last full run). The right
   answer of every case comes from a tool call when the eval runs, never typed in by hand, so the
   cases stay correct if `model.py` is re-run. Each case gets a fresh conversation.
 - **Scoring** (`copilot/eval_score.py`): the online checks of `copilot/checks.py` (grounding, verdict
@@ -46,6 +47,20 @@ test records force every model to extrapolate. One method change was made, then 
 Rejected: dropping the tree method (`gbt`, the only one that disagreed for B) would also have
 turned B into "below expectation", but removing a method after seeing the result is cherry-picking.
 The in-range check uses the training-range rule the policy already had.
+
+## Changes after live use
+
+Two answers in the copilot window (2026-11-18) showed gaps the 35 cases did not cover.
+
+| # | Problem seen | Kind | Change |
+|---|---|---|---|
+| 8 | "Why is unit A performing better than expected?" was refused: the prompt allowed causes only after below-expected or unconfirmed verdicts, and the answer blamed the data ("cannot be assessed from this data") | prompt | Causes are also offered after `above_expected`, worded as what could make measured efficiency read higher. New case `causes_A_better` (labelled cause list, C1 not required since A is confirmed) |
+| 9 | "At 5000 rpm, what flow should it drop to to reduce efficiency by 20%?" was refused as a flow-model question, and no tool could answer what-if questions | method (tools, prompt) | Tools 8 and 9 (`predict_efficiency`, `find_flow_for_efficiency`) refit the ensemble (`whatif.py`) and answer only inside the training range and near training records. The flow refusal now covers only predicting flow from speed and head. New category `whatif` (5 cases: prediction, flow for a 1 pp drop, 5000 rpm out of range, 20% drop not reachable, no unit named) |
+
+Targeted live run after these changes (the 6 new cases, plus `causes_C_not_offered`, `refuse_flow` and
+`causes_B_overall`, which the prompt change could affect): 9/9 passed, grounding 9/9. The bug2
+question now gets the right reason: 5000 rpm is below every unit's training speeds, and a 20% drop
+(to about 62.5%) lies below every unit's training efficiencies.
 
 ## Results
 

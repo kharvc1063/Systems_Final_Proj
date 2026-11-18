@@ -28,7 +28,7 @@ def test_schema_matches_signature(name):
     assert decl["parameters"]["required"] == [p for p, v in params.items() if v.default is v.empty]
     assert decl["description"]
     for spec in props.values():
-        assert spec["type"] == "string" and spec["description"]
+        assert spec["type"] in ("string", "number") and spec["description"]
 
 
 def test_declarations_are_json():

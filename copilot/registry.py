@@ -36,6 +36,27 @@ TOOLS = {
         "bucket": {"type": "string", "enum": list(tools.BUCKETS),
                    "description": "A verdict per week or month instead of one for the whole window, optional."},
     }),
+    "predict_efficiency": (tools.predict_efficiency, {
+        "unit": UNIT,
+        "speed_rpm": {"type": "number", "description": "Shaft speed in rpm."},
+        "flow_acfm": {"type": "number", "description": "Actual inlet flow in acfm."},
+        "head_ft_lbf_lbm": {"type": "number", "description": "Polytropic head in ft-lbf/lbm, optional."},
+    }),
+    "find_flow_for_efficiency": (tools.find_flow_for_efficiency, {
+        "unit": UNIT,
+        "speed_rpm": {"type": "number", "description": "Shaft speed in rpm, held fixed."},
+        "target_eff_pct": {"type": "number",
+                           "description": "Target efficiency in percent, e.g. 76.5. Give this or change."},
+        "change": {"type": "number",
+                   "description": "Change from the starting efficiency, negative to reduce. Give this or "
+                                  "target_eff_pct, with change_unit."},
+        "change_unit": {"type": "string", "enum": list(tools.CHANGE_UNITS),
+                        "description": "percent: relative change (20% lower is change=-20). pp: percentage points."},
+        "from_flow_acfm": {"type": "number",
+                           "description": "Starting flow in acfm, optional. Default: the flow of the best "
+                                          "predicted efficiency at this speed."},
+        "head_ft_lbf_lbm": {"type": "number", "description": "Polytropic head in ft-lbf/lbm, optional."},
+    }),
     "explain_rule": (tools.explain_rule, {
         "rule_id": {"type": "string", "enum": list(tools.RULE_IDS), "description": "Loader rule, F1 to F7."},
     }),

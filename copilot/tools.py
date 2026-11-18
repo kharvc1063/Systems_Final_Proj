@@ -7,6 +7,8 @@ Every tool returns the same shape, so the LLM can cite and the UI can show sourc
 
 Error codes: unknown_unit, unknown_rule, no_test_records, not_in_test_period,
 record_not_found, bad_date, bad_argument, missing_input, and unknown_tool (registry.call).
+What-if tools (8, 9) add: outside_training_range, no_nearby_training_data, target_not_reachable,
+too_few_records.
 Efficiency in fractions (_eff), deviation and spread in percentage points (_pp).
 Tools return numbers only. Words such as "degraded" belong to the policies (Phase 3).
 """
@@ -14,12 +16,13 @@ import functools
 import re
 from datetime import datetime
 
+import numpy as np
 import polars as pl
 
 import common
 import field_scores
 import load_field
-from copilot import data, policy
+from copilot import data, policy, whatif
 
 RULE_IDS = ("F1", "F2", "F3", "F4", "F5", "F6", "F7")
 DIGITS = 3
@@ -442,6 +445,282 @@ def assess_unit(unit: str, start: str | None = None, end: str | None = None,
             payload["in_range"] = policy.in_range_verdict(rows, members, ranges)
         stamps = [payload["first"], payload["last"]]
     return ok(_rounded(payload), files=files, rules=("F6", "F7"), timestamps=stamps)
+
+
+# ---------------------------------------------------------------------------
+# 8, 9. what-if: predict_efficiency, find_flow_for_efficiency
+# ---------------------------------------------------------------------------
+UNITS_OF = {"speed_rpm": "rpm", "flow_acfm": "acfm", "head_ft_lbf_lbm": "ft-lbf/lbm"}
+HEAD_SOURCE = ("not given: a weighted average of the training heads near this speed and flow (head is "
+               "only partly set by speed and flow, so giving the head makes the prediction more specific)")
+CHANGE_UNITS = ("percent", "pp")
+
+
+def _basis(u: str) -> str:
+    return (f"the {len(data.ENSEMBLE)} ensemble methods refit on unit {u}'s steady records before "
+            f"{load_field.TEST_FROM} (F6, F7), the same fits as the frozen benchmark predictions. They "
+            "describe the unit as it ran in its training period.")
+
+
+def _number(name: str, value) -> tuple[float | None, dict | None]:
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return None, fail("bad_argument", f"{name} must be a number, not {value!r}.")
+    if not np.isfinite(x):
+        return None, fail("bad_argument", f"{name} must be a finite number.")
+    return x, None
+
+
+def _whatif_unit(unit):
+    """(unit, fitted ensemble, None) or (None, None, error). Unit D is allowed: it has training data."""
+    u = _unit(unit)
+    if u is None:
+        return None, None, _unknown_unit(unit)
+    if _training(u).height < policy.MIN_RECORDS:
+        return None, None, fail("too_few_records", f"unit {u} has fewer than {policy.MIN_RECORDS} steady "
+                                "training records, too few to predict from.", files=(data.FIELD_FILE,),
+                                rules=("F6", "F7"))
+    return u, whatif.fitted(u), None
+
+
+def _training_range(fit) -> dict:
+    return {c: {"min": float(fit.X[:, i].min()), "max": float(fit.X[:, i].max())}
+            for i, c in enumerate(whatif.INPUTS)}
+
+
+def _range_text(u: str, c: str, r: dict) -> str:
+    return f"{c} {_round(r['min'])} to {_round(r['max'])} {UNITS_OF[c]}"
+
+
+def _outside_range(u: str, values: dict, ranges: dict) -> dict | None:
+    """The refusal when a given input lies outside the unit's training range."""
+    out = [c for c, v in values.items() if v is not None and not ranges[c]["min"] <= v <= ranges[c]["max"]]
+    if not out:
+        return None
+    given = ", ".join(f"{c} {_round(values[c])}" for c in out)
+    allowed = "; ".join(_range_text(u, c, ranges[c]) for c in whatif.INPUTS)
+    return fail("outside_training_range",
+                f"{given} is outside unit {u}'s training range ({allowed}). The models were fit on steady "
+                f"records before {load_field.TEST_FROM} (F6, F7) and are not used outside them, because "
+                "every method's error grows when it extrapolates.",
+                files=(data.FIELD_FILE,), rules=("F6", "F7"))
+
+
+def _training_record(fit, i: int) -> dict:
+    row = fit.train.row(int(i), named=True)
+    return {"timestamp": row["timestamp"], **{c: row[c] for c in whatif.INPUTS}, "measured_eff": row["eff_poly"]}
+
+
+def _ensemble_at(fit, X) -> list[dict]:
+    """Per row of X: each method's prediction, their median, lowest, highest and spread."""
+    pred = fit.predict(X)
+    out = []
+    for i in range(len(np.atleast_2d(X))):
+        vals = {m: float(p[i]) for m, p in pred.items() if np.isfinite(p[i])}
+        v = list(vals.values())
+        out.append({"predictions_eff": vals, "median_eff": float(np.median(v)), "lowest_eff": min(v),
+                    "highest_eff": max(v), "spread_pp": (max(v) - min(v)) * 100.0,
+                    "reference_eff": vals.get(data.REFERENCE)})
+    return out
+
+
+@tool
+def predict_efficiency(unit: str, speed_rpm, flow_acfm, head_ft_lbf_lbm=None) -> dict:
+    """What-if: the efficiency each ensemble method predicts at an operating point (speed, flow and
+    optionally head) that need not have been recorded. Only inside the unit's training range and near
+    its training records, where the models interpolate; otherwise refused (outside_training_range,
+    no_nearby_training_data). Head left out: the median head of the nearest training records. Also
+    returns the nearest training record and its measured efficiency. Works for units A to E."""
+    u, fit, error = _whatif_unit(unit)
+    if error:
+        return error
+    values = {}
+    for name, v in (("speed_rpm", speed_rpm), ("flow_acfm", flow_acfm), ("head_ft_lbf_lbm", head_ft_lbf_lbm)):
+        if v is None or v == "":
+            values[name] = None
+            continue
+        values[name], error = _number(name, v)
+        if error:
+            return error
+    ranges = _training_range(fit)
+    error = _outside_range(u, values, ranges)
+    if error:
+        return error
+    head_given = values["head_ft_lbf_lbm"] is not None
+    if not head_given:
+        values["head_ft_lbf_lbm"] = fit.default_head(values["speed_rpm"], values["flow_acfm"])
+    X = np.array([[values[c] for c in whatif.INPUTS]])
+    d, idx = fit.nearest(X)
+    nearest = _training_record(fit, idx[0, 0])
+    files = (data.FIELD_FILE,)
+    if d[0, 0] > fit.threshold:
+        point = ", ".join(f"{c} {_round(values[c])}" for c in whatif.INPUTS)
+        near = ", ".join(f"{c} {_round(nearest[c])}" for c in whatif.INPUTS)
+        return fail("no_nearby_training_data",
+                    f"the point ({point}) is inside each input's training range, but unit {u} never ran near "
+                    f"it before {load_field.TEST_FROM}: the nearest training record is {nearest['timestamp']} "
+                    f"({near}). The models would extrapolate there, so no prediction is given.",
+                    files=files, rules=("F6", "F7"))
+    payload = {"unit": u, "inputs": values, "head_source": "given" if head_given else HEAD_SOURCE,
+               **_ensemble_at(fit, X)[0], "nearest_training_record": nearest,
+               "training_range": ranges, "basis": _basis(u)}
+    return ok(_rounded(payload), files=files, rules=("F6", "F7"), timestamps=(nearest["timestamp"],))
+
+
+def _crossings(flows: np.ndarray, curve: np.ndarray, usable: np.ndarray, target: float) -> list[float]:
+    """Flows where the curve reaches target, linear between neighbouring usable grid points."""
+    out = []
+    for i in range(len(flows) - 1):
+        if not (usable[i] and usable[i + 1]) or not (np.isfinite(curve[i]) and np.isfinite(curve[i + 1])):
+            continue
+        a, b = curve[i] - target, curve[i + 1] - target
+        if a == 0:
+            out.append(float(flows[i]))
+        elif a * b < 0:
+            out.append(float(flows[i] + (flows[i + 1] - flows[i]) * a / (a - b)))
+    if usable[-1] and curve[-1] == target:
+        out.append(float(flows[-1]))
+    merged, step = [], (flows[1] - flows[0]) * policy.CROSSING_MERGE if len(flows) > 1 else 0.0
+    for f in sorted(out):                       # wiggles around the target count as one crossing
+        if merged and f - merged[-1][-1] <= step:
+            merged[-1].append(f)
+        else:
+            merged.append([f])
+    return [float(np.mean(g)) for g in merged]
+
+
+def _intervals(flows: np.ndarray, mask: np.ndarray) -> list[dict]:
+    """Runs of True in mask as flow intervals."""
+    out, start = [], None
+    for i, m in enumerate(mask):
+        if m and start is None:
+            start = i
+        if start is not None and (not m or i == len(mask) - 1):
+            end = i if m else i - 1
+            out.append({"min": float(flows[start]), "max": float(flows[end])})
+            start = None
+    return out
+
+
+@tool
+def find_flow_for_efficiency(unit: str, speed_rpm, target_eff_pct=None, change=None, change_unit=None,
+                             from_flow_acfm=None, head_ft_lbf_lbm=None) -> dict:
+    """What-if: at a fixed speed, the flow(s) where the ensemble's median predicted efficiency reaches a
+    target. Give either target_eff_pct (an efficiency in percent, e.g. 76.5) or change with change_unit
+    (percent = relative change, pp = percentage points; negative to reduce, e.g. change=-20 with
+    change_unit=percent for 20% lower). The change is measured from from_flow_acfm if given, else from
+    the best predicted efficiency at that speed. Flow is scanned only inside the unit's training range
+    and near its training records; a target that cannot be reached there is refused
+    (target_not_reachable) with the efficiency range that can be reached. Returns each crossing flow
+    with the methods' range there, and the flow range over which the individual methods cross."""
+    u, fit, error = _whatif_unit(unit)
+    if error:
+        return error
+    speed, error = _number("speed_rpm", speed_rpm)
+    if error:
+        return error
+    has_target, has_change = target_eff_pct not in (None, ""), change not in (None, "")
+    if has_target == has_change:
+        return fail("bad_argument", "give either target_eff_pct or change (with change_unit), not both or neither.")
+    if has_change and change_unit not in CHANGE_UNITS:
+        return fail("bad_argument", f"change_unit must be one of {', '.join(CHANGE_UNITS)}.")
+    head = None
+    if head_ft_lbf_lbm not in (None, ""):
+        head, error = _number("head_ft_lbf_lbm", head_ft_lbf_lbm)
+        if error:
+            return error
+    ranges = _training_range(fit)
+    error = _outside_range(u, {"speed_rpm": speed, "head_ft_lbf_lbm": head}, ranges)
+    if error:
+        return error
+    files = (data.FIELD_FILE,)
+
+    q = ranges["flow_acfm"]
+    flows = np.linspace(q["min"], q["max"], policy.FLOW_GRID)
+    heads = (np.full(len(flows), head) if head is not None
+             else np.array([fit.default_head(speed, f) for f in flows]))
+    X = np.column_stack([np.full(len(flows), speed), flows, heads])
+    usable = fit.supported(X)
+    if not usable.any():
+        speeds = np.unique(np.round(fit.X[:, 0], 3))
+        near = sorted(speeds, key=lambda s: abs(s - speed))[:3]
+        return fail("no_nearby_training_data",
+                    f"unit {u} never ran near speed_rpm {_round(speed)} at any flow before {load_field.TEST_FROM}"
+                    f"{' with that head' if head is not None else ''}. The nearest training speeds are "
+                    f"{', '.join(str(_round(s)) for s in sorted(near))} rpm.", files=files, rules=("F6", "F7"))
+
+    pred = fit.predict(X)
+    stack = np.vstack([pred[m] for m in pred])
+    median = np.nanmedian(stack, axis=0)
+    curve = np.where(usable, median, np.nan)
+
+    if from_flow_acfm not in (None, ""):
+        start_flow, error = _number("from_flow_acfm", from_flow_acfm)
+        if error:
+            return error
+        start_head = head if head is not None else fit.default_head(speed, start_flow)
+        start_X = np.array([[speed, start_flow, start_head]])
+        error = _outside_range(u, {"flow_acfm": start_flow}, ranges)
+        if error:
+            return error
+        if not fit.supported(start_X)[0]:
+            return fail("no_nearby_training_data",
+                        f"unit {u} never ran near speed_rpm {_round(speed)} and flow_acfm {_round(start_flow)} "
+                        f"before {load_field.TEST_FROM}, so there is no starting efficiency to change from.",
+                        files=files, rules=("F6", "F7"))
+        start_eff, start = _ensemble_at(fit, start_X)[0]["median_eff"], "given flow"
+    else:
+        i = int(np.nanargmax(curve))
+        start_flow, start_eff = float(flows[i]), float(curve[i])
+        start = "best predicted efficiency at this speed, inside the training data"
+
+    if has_target:
+        t, error = _number("target_eff_pct", target_eff_pct)
+        if error:
+            return error
+        target, rule = t / 100.0, f"target_eff_pct {_round(t)}"
+    else:
+        c, error = _number("change", change)
+        if error:
+            return error
+        target = start_eff * (1 + c / 100.0) if change_unit == "percent" else start_eff + c / 100.0
+        rule = f"change {_round(c)} {change_unit} from {_round(start_eff)}"
+
+    reach = {"min_eff": float(np.nanmin(curve)), "max_eff": float(np.nanmax(curve)),
+             "usable_flow_ranges": _intervals(flows, usable)}
+    found = _crossings(flows, curve, usable, target)
+    if not found:
+        spans = ", ".join(f"{_round(r['min'])} to {_round(r['max'])}" for r in reach["usable_flow_ranges"])
+        return fail("target_not_reachable",
+                    f"at speed_rpm {_round(speed)}, inside unit {u}'s training data the median predicted "
+                    f"efficiency only ranges from {_round(reach['min_eff'])} to {_round(reach['max_eff'])} "
+                    f"(flow_acfm {spans}). "
+                    f"The target {_round(target)} ({rule}) is outside that, so finding its flow would mean "
+                    "extrapolating.", files=files, rules=("F6", "F7"))
+
+    crossings = []
+    for f in found:
+        h = head if head is not None else fit.default_head(speed, f)
+        at = _ensemble_at(fit, np.array([[speed, f, h]]))[0]
+        # where each method on its own reaches the target: the crossing nearest this one
+        per_method = {}
+        for m, p in pred.items():
+            own = _crossings(flows, np.where(usable, p, np.nan), usable, target)
+            if own:
+                per_method[m] = min(own, key=lambda x: abs(x - f))
+        crossings.append({"flow_acfm": f, "head_ft_lbf_lbm": h, "median_eff": at["median_eff"],
+                          "lowest_eff": at["lowest_eff"], "highest_eff": at["highest_eff"],
+                          "spread_pp": at["spread_pp"],
+                          "side": "lower flow than start" if f < start_flow else "higher flow than start",
+                          "methods_reaching_target": len(per_method),
+                          "flow_range_across_methods": ({"min": min(per_method.values()),
+                                                         "max": max(per_method.values())} if per_method else None)})
+    payload = {"unit": u, "speed_rpm": speed, "target_eff": target, "target_rule": rule,
+               "start": start, "start_flow_acfm": start_flow, "start_eff": start_eff,
+               "head_source": "given" if head is not None else HEAD_SOURCE, "crossings": crossings[:MAX_ROWS],
+               "reachable": reach, "ensemble": list(pred), "training_range": ranges, "basis": _basis(u)}
+    return ok(_rounded(payload), files=files, rules=("F6", "F7"))
 
 
 # ---------------------------------------------------------------------------
