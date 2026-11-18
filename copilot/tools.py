@@ -19,7 +19,7 @@ import polars as pl
 import common
 import field_scores
 import load_field
-from copilot import data
+from copilot import data, policy
 
 RULE_IDS = ("F1", "F2", "F3", "F4", "F5", "F6", "F7")
 DIGITS = 3
@@ -201,6 +201,43 @@ ROW_COLUMNS = ("measured_eff", "expected_eff", "deviation_pp", "ensemble_min_eff
                "spread_pp")
 
 
+def _window(u: str, rows: pl.DataFrame, start, end, bucket) -> tuple[pl.DataFrame | None, dict | None]:
+    """Checks the arguments and keeps the rows between start and end (whole days, inclusive).
+    Returns (rows, None) or (None, error result)."""
+    files = (data.PREDICTIONS_FILE, data.FIELD_FILE)
+    if bucket is not None and bucket not in BUCKETS:
+        return None, fail("bad_argument", f"bucket must be one of {', '.join(BUCKETS)}, or left out.")
+    first, last = rows["timestamp"].min(), rows["timestamp"].max()
+    lo = hi = None
+    if start is not None:
+        parsed = _parse_time(start)
+        if parsed is None:
+            return None, _bad_date(start)
+        lo = parsed[0]                                   # a date sorts before its own times
+    if end is not None:
+        parsed = _parse_time(end)
+        if parsed is None:
+            return None, _bad_date(end)
+        hi = parsed[0] + " 23:59:59" if parsed[1] else parsed[0]
+    if lo and hi and lo > hi:
+        return None, fail("bad_date", f"start {start} is after end {end}.")
+    if (lo and lo > last) or (hi and hi < first):
+        return None, fail(
+            "not_in_test_period",
+            f"unit {u} has expected-efficiency values from {first} to {last} only. "
+            f"The test period starts {load_field.TEST_FROM} (F7) and covers steady records (F6).",
+            files=files, rules=("F6", "F7"))
+    if lo:
+        rows = rows.filter(pl.col("timestamp") >= lo)
+    if hi:
+        rows = rows.filter(pl.col("timestamp") <= hi)
+    if rows.height == 0:
+        return None, fail("not_in_test_period",
+                          f"unit {u} has no steady test records between {start} and {end}.",
+                          files=files, rules=("F6", "F7"))
+    return rows, None
+
+
 @tool
 def get_deviations(unit: str, start: str | None = None, end: str | None = None,
                    bucket: str | None = None) -> dict:
@@ -209,35 +246,9 @@ def get_deviations(unit: str, start: str | None = None, end: str | None = None,
     if error:
         return error
     files = (data.PREDICTIONS_FILE, data.FIELD_FILE)
-    if bucket is not None and bucket not in BUCKETS:
-        return fail("bad_argument", f"bucket must be one of {', '.join(BUCKETS)}, or left out.")
-
-    first, last = rows["timestamp"].min(), rows["timestamp"].max()
-    lo = hi = None
-    if start is not None:
-        parsed = _parse_time(start)
-        if parsed is None:
-            return _bad_date(start)
-        lo = parsed[0]                                   # a date sorts before its own times
-    if end is not None:
-        parsed = _parse_time(end)
-        if parsed is None:
-            return _bad_date(end)
-        hi = parsed[0] + " 23:59:59" if parsed[1] else parsed[0]
-    if lo and hi and lo > hi:
-        return fail("bad_date", f"start {start} is after end {end}.")
-    if (lo and lo > last) or (hi and hi < first):
-        return fail("not_in_test_period",
-                    f"unit {u} has expected-efficiency values from {first} to {last} only. "
-                    f"The test period starts {load_field.TEST_FROM} (F7) and covers steady records (F6).",
-                    files=files, rules=("F6", "F7"))
-    if lo:
-        rows = rows.filter(pl.col("timestamp") >= lo)
-    if hi:
-        rows = rows.filter(pl.col("timestamp") <= hi)
-    if rows.height == 0:
-        return fail("not_in_test_period", f"unit {u} has no steady test records between {start} and {end}.",
-                    files=files, rules=("F6", "F7"))
+    rows, error = _window(u, rows, start, end, bucket)
+    if error:
+        return error
 
     if bucket:
         out = (_with_time(rows)
@@ -307,13 +318,17 @@ def get_record(unit: str, timestamp: str) -> dict:
 
     dev = data.deviations().filter(pl.col("unit") == u)
     members = [m for m in data.ENSEMBLE if m in dev.columns]
+    ranges = policy.training_ranges(_training(u))
     records, rules = [], {"F1", "F4", "F7"}
     for rec in found.sort("timestamp").iter_rows(named=True):
         item = {k: (_round(v) if isinstance(v, float) else v) for k, v in rec.items()}
+        item["outside_training_range"] = policy.outside_inputs(rec, ranges)
         hit = dev.filter(pl.col("timestamp") == rec["timestamp"])
         if hit.height:
             h = hit.row(0, named=True)
             item["expected"] = {**{c: _round(h[c]) for c in ROW_COLUMNS},
+                                "position": policy.record_position(h["measured_eff"], h["ensemble_min_eff"],
+                                                                   h["ensemble_max_eff"]),
                                 "predictions_eff": {m: _round(h[m]) for m in members}}
             item["no_expected_reason"] = None
         else:
@@ -349,6 +364,80 @@ def compare_methods(unit: str) -> dict:
                "missing_methods": data.missing_methods()},
               files=(data.PREDICTIONS_FILE,), rules=("F6", "F7"),
               timestamps=(rows["timestamp"].min(), rows["timestamp"].max()))
+
+
+# ---------------------------------------------------------------------------
+# 7. assess_unit
+# ---------------------------------------------------------------------------
+def _training(u: str, steady_only: bool = True) -> pl.DataFrame:
+    """The unit's training-period records. Steady ones are what model.py fit on."""
+    f = data.field().filter(pl.col("unit") == u, pl.col("split") == "train")
+    return f.filter(pl.col("steady")) if steady_only else f
+
+
+def _rounded(obj):
+    """Rounds every float in a nested dict or list."""
+    if isinstance(obj, dict):
+        return {k: _rounded(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_rounded(v) for v in obj]
+    return _round(obj) if isinstance(obj, float) else obj
+
+
+def _assess(rows: pl.DataFrame, members, ranges, train, train_all, u) -> dict:
+    """Verdict plus operating context for one window of deviation rows."""
+    f = data.field().filter(pl.col("unit") == u)
+    first, last = rows["timestamp"].min(), rows["timestamp"].max()
+    window_all = f.filter(pl.col("timestamp").is_between(pl.lit(first), pl.lit(last)))
+    steady = f.join(rows.select("timestamp"), on="timestamp")
+    out = policy.window_verdict(rows, members, ranges)
+    out["first"], out["last"] = first, last
+    out["context"] = policy.operating_context(steady, train, train_all, window_all)
+    return out
+
+
+@tool
+def assess_unit(unit: str, start: str | None = None, end: str | None = None,
+                bucket: str | None = None) -> dict:
+    """Verdict on one unit's efficiency for the test period, a date range, or each week or month:
+    below_expected, above_expected, within_band, inconclusive or too_few_records, marked unconfirmed
+    when most records lie outside the training range. Also returns the evidence (each method's mean
+    deviation) and the operating point and gas against the training period, for checking causes."""
+    u, rows, error = _unit_rows(unit)
+    if error:
+        return error
+    rows, error = _window(u, rows, start, end, bucket)
+    if error:
+        return error
+    files = (data.PREDICTIONS_FILE, data.FIELD_FILE)
+    members = [m for m in data.ENSEMBLE if m in rows.columns]
+    train, train_all = _training(u), _training(u, steady_only=False)
+    ranges = policy.training_ranges(train)
+    inputs = data.field().filter(pl.col("unit") == u).select("timestamp", *policy.MODEL_INPUTS)
+    rows = rows.join(inputs, on="timestamp")
+
+    payload = {"unit": u, "bucket": bucket, "thresholds": policy.THRESHOLDS,
+               "training_range": {c: {"min": lo, "max": hi} for c, (lo, hi) in ranges.items()},
+               "ensemble": members, "missing_methods": data.missing_methods()}
+    if bucket:
+        windows = []
+        for (period,), g in (_with_time(rows)
+                             .with_columns(period=pl.col("time").dt.truncate(BUCKETS[bucket]))
+                             .partition_by("period", as_dict=True).items()):
+            w = _assess(g, members, ranges, train, train_all, u)
+            w["period"] = period.strftime("%Y-%m-%d")
+            # per bucket, keep only the window means so the result stays small
+            w["context"] = {"window_mean": {c: v["window_mean"] for c, v in w["context"]["variables"].items()},
+                            "unsteady_share": w["context"]["unsteady_share"]["window"]}
+            windows.append(w)
+        windows.sort(key=lambda w: w["period"])
+        payload["windows"] = windows[:MAX_ROWS]
+        payload["training_unsteady_share"] = 1 - train_all["steady"].mean()
+        stamps = [rows["timestamp"].min(), rows["timestamp"].max()]
+    else:
+        payload |= _assess(rows, members, ranges, train, train_all, u)
+        stamps = [payload["first"], payload["last"]]
+    return ok(_rounded(payload), files=files, rules=("F6", "F7"), timestamps=stamps)
 
 
 # ---------------------------------------------------------------------------

@@ -29,6 +29,13 @@ TOOLS = {
                       "description": f"{DATE} A date alone returns every record of that day."},
     }),
     "compare_methods": (tools.compare_methods, {"unit": UNIT}),
+    "assess_unit": (tools.assess_unit, {
+        "unit": UNIT,
+        "start": {"type": "string", "description": f"First date to include, optional. {DATE}"},
+        "end": {"type": "string", "description": f"Last date to include, optional. {DATE}"},
+        "bucket": {"type": "string", "enum": list(tools.BUCKETS),
+                   "description": "A verdict per week or month instead of one for the whole window, optional."},
+    }),
     "explain_rule": (tools.explain_rule, {
         "rule_id": {"type": "string", "enum": list(tools.RULE_IDS), "description": "Loader rule, F1 to F7."},
     }),
