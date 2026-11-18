@@ -43,7 +43,7 @@ def test_supported(answer):
     "In 2020 the unit ran.",
 ])
 def test_exempt_text_has_no_numbers(answer):
-    r = check(answer, results=[])
+    r = check(answer, results=[{"timestamp": "2020-10-02 12:00:00"}])     # the ISO date is known
     assert r["ok"] and r["numbers_checked"] == 0
 
 
@@ -87,6 +87,24 @@ def test_real_answer_from_assess_unit():
     assert result["ok"], result
     bad = check(answer.replace("3.59", "4.59"), [r])
     assert bad["unsupported"] == ["4.59"]
+
+
+# ---------------------------------------------------------------- dates
+def test_iso_date_must_come_from_results():
+    res = [tools.unit_summary("E")]                    # last record 2020-12-11
+    assert check("E's data runs to 2020-12-11.", res)["ok"]
+    r = check("E's data runs to 2020-11-30.", res)
+    assert r["unsupported"] == ["2020-11-30"] and r["dates_checked"] == 1
+
+
+def test_date_in_question_is_allowed():
+    assert check("From 2020-10-01 on, B ...", results=[], question="How is B since 2020-10-01?")["ok"]
+
+
+def test_dates_in_words_are_not_checked():
+    """The known gap: written as words, a date is not checked (the prompt covers it)."""
+    r = check("Data up to November 2020.", results=[])
+    assert r["ok"] and r["dates_checked"] == 0
 
 
 def test_messages():

@@ -35,6 +35,20 @@ def test_causes_are_the_approved_list():
         assert c["id"] in PROMPT
 
 
+def test_c1_is_labelled_as_shown_by_the_data():
+    labels = {c["id"]: c["label"] for c in prompts.CAUSES}
+    assert labels["C1"] == prompts.MODEL_LIMITATION and "shown by this data" in labels["C1"]
+    assert all(labels[c] == prompts.POSSIBLE_CAUSE for c in ("C2", "C3", "C4"))
+    assert prompts.MODEL_LIMITATION in PROMPT and prompts.POSSIBLE_CAUSE in PROMPT
+
+
+def test_answer_shape_and_date_rules():
+    assert "First sentence: the verdict" in PROMPT
+    assert "at most 5 key numbers" in PROMPT
+    assert "Dates come from tools too" in PROMPT
+    assert "significant" in prompts.FORBIDDEN_PHRASES
+
+
 def test_record_positions_have_wording():
     assert set(prompts.POSITION_WORDING) == {"below_range", "inside_range", "above_range"}
     assert set(prompts.POSITION_WORDING) == {
@@ -50,5 +64,5 @@ def test_forbidden_phrases_are_in_the_prompt():
 def test_prompt_has_no_stray_numbers():
     """Numbers the LLM might repeat would fail the number check, except the thresholds and dates."""
     stray = guard.check_answer(PROMPT, [policy.THRESHOLDS, list(range(9))])["unsupported"]
-    # the example numbers in the 2-decimal rule are meant to be there
-    assert set(stray) <= {"3.59", "4", "0.7874", "78.74", "79"}, stray
+    # the example numbers in the 2-decimal and percentage rules, and "at most 5", are meant to be there
+    assert set(stray) <= {"3.59", "4", "0.7874", "78.74", "79", "0.7234", "72.34", "5"}, stray

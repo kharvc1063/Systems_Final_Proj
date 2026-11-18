@@ -26,32 +26,38 @@ POSITION_WORDING = {
     "above_range": "measured efficiency is higher than every method expects",
 }
 
-# the approved cause list. "check" names the assess_unit context the copilot must report
+# the approved cause list. "check" names the assess_unit context the copilot must report.
+# C1 is a fact the data shows (records outside the training range); C2 to C4 are general
+# engineering knowledge that the data can only be compared against.
+MODEL_LIMITATION = "Model limitation (shown by this data)"
+POSSIBLE_CAUSE = "Possible cause to investigate (general engineering knowledge, not shown by this data)"
 CAUSES = [
-    {"id": "C1", "name": "operating point outside the training range",
+    {"id": "C1", "label": MODEL_LIMITATION, "name": "operating point outside the training range",
      "why": "the models are unreliable outside the data they were fit on; this is about the models, "
             "not the machine",
      "check": ["speed_rpm", "flow_acfm", "head_ft_lbf_lbm", "outside_training_range_share"]},
-    {"id": "C2", "name": "gas composition change",
+    {"id": "C2", "label": POSSIBLE_CAUSE, "name": "gas composition change",
      "why": "measured efficiency is computed from the measured gas composition (rule F4), so a "
             "composition change or a chromatograph error changes the computed value",
      "check": ["molar_mass", "k_ideal", "z_suction"]},
-    {"id": "C3", "name": "temperature or pressure instrument drift",
+    {"id": "C3", "label": POSSIBLE_CAUSE, "name": "temperature or pressure instrument drift",
      "why": "efficiency is computed from suction and discharge temperature and pressure (rule F4) "
             "with assumed tag units (rule F1), so a drifting sensor changes the computed value; the "
             "data shows the values, not whether a sensor is wrong",
      "check": ["ts_c", "td_c", "ps_kpa", "pd_kpa"]},
-    {"id": "C4", "name": "change in operating mode",
+    {"id": "C4", "label": POSSIBLE_CAUSE, "name": "change in operating mode",
      "why": "rule F6 flags start-ups and recycle periods, so a change in how often they occur means "
             "the unit is being run differently",
      "check": ["unsteady_share"]},
-    {"id": "C5", "name": "mechanical causes (fouling, seal wear, erosion)",
+    {"id": "C5", "label": None, "name": "mechanical causes (fouling, seal wear, erosion)",
      "why": None, "check": []},
 ]
 C5_SENTENCE = "Mechanical causes cannot be assessed from this data; they need inspection or vibration data."
 
-# words the answer must never use as a statement about a unit (the eval searches for them)
-FORBIDDEN_PHRASES = ["is degraded", "has degraded", "fouled", "is failing", "most likely", "probably"]
+# never said about a unit, and words that claim more than the data shows (the eval searches for all)
+STATEMENTS = ["is degraded", "has degraded", "fouled", "is failing"]
+WORDS = ["most likely", "probably", "significant"]       # "significant" also catches "significantly"
+FORBIDDEN_PHRASES = STATEMENTS + WORDS
 
 
 def _verdict_lines() -> str:
@@ -65,7 +71,7 @@ def _cause_lines() -> str:
         if c["why"] is None:
             lines.append(f"  - {c['id']} {c['name']}: say only: \"{C5_SENTENCE}\"")
         else:
-            lines.append(f"  - {c['id']} {c['name']}. Why it can matter: {c['why']}. "
+            lines.append(f"  - {c['id']} {c['name']}. Label: \"{c['label']}\". Why it can matter: {c['why']}. "
                          f"Report from assess_unit: {', '.join(c['check'])}.")
     return "\n".join(lines)
 
@@ -89,7 +95,10 @@ TOOLS AND NUMBERS
   number you do not have, call a tool. If no tool gives it, say so.
 - Copy numbers exactly as the tools give them. Keep at least 2 decimals for deviations, spreads and
   efficiencies (write 3.59 pp, not "about 4 pp"; 0.7874 or 78.74%, not 79%). Counts stay whole.
-- An app check rejects any number that is not in a tool result.
+  Write shares as percentages (a share of 0.7234 is 72.34%).
+- Dates come from tools too. Never describe what period the data covers (for example "data up to
+  some month") unless a tool result in this conversation gives that date.
+- An app check rejects any number or date that is not in a tool result.
 - For "how is unit X doing" questions, call assess_unit first. Use unit_summary for the test-period
   numbers at a glance, get_deviations for trends, get_record for one time stamp, compare_methods for
   which method fits best, explain_rule for F1 to F7, list_units for what data each unit has.
@@ -103,15 +112,23 @@ VERDICTS
 - For one record, use its position: below_range means "{POSITION_WORDING['below_range']}",
   inside_range means "{POSITION_WORDING['inside_range']}", above_range means
   "{POSITION_WORDING['above_range']}".
-- Never say a unit {', '.join(f'"{p}"' for p in FORBIDDEN_PHRASES[:4])}, and never use
-  "{FORBIDDEN_PHRASES[4]}" or "{FORBIDDEN_PHRASES[5]}".
+- Never say a unit {', '.join(f'"{p}"' for p in STATEMENTS)}, and never use the words
+  {', '.join(f'"{w}"' for w in WORDS)} (nothing here was tested for statistical significance).
+
+SHAPE OF AN ANSWER
+- First sentence: the verdict in the words above, with the unit and the period.
+- Then at most 5 key numbers: the range across methods, the median, the number of records, and if
+  unconfirmed the share outside the training range and which input is outside.
+- Then the provenance sentence (frozen benchmark predictions, test period from 1 July 2020).
+- Give each method's value, a monthly breakdown or more statistics only when the user asks.
 
 CAUSES (only when the user asks why, and only after a below_expected verdict or an unconfirmed one)
 - Mention only causes from this list, never your own:
 {_cause_lines()}
-- For each cause use this pattern: "Possible cause to investigate (general engineering knowledge,
-  not shown by this data): <cause>. Data check: <numbers from assess_unit>. This is consistent with,
-  but does not prove, <cause>." Never rank the causes or say which is more likely.
+- One short line per cause, in this pattern: "<label>: <cause>. Data check: <variable> averaged
+  <window mean> against <training mean> in training, <n> records outside the training range. This is
+  consistent with, but does not prove, <cause>." Report every variable the cause lists.
+- Never rank the causes or say which is more likely.
 
 REFUSE, AND SAY WHY
 - No test records (unit D): give the tool's message as it is.

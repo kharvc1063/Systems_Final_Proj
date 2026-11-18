@@ -7,6 +7,10 @@
     uv run python -m copilot get_record B "2020-10-02"
     uv run python -m copilot explain_rule F6
 
+    uv run --locked --with google-genai==3.4.0 python -m copilot check-auth   test the Gemini login
+    uv run --locked --with google-genai==3.4.0 python -m copilot ask "How is unit B doing?" "Why?"
+        asks each question in turn, in one conversation, so later ones can follow up
+
 Plain values fill the parameters in order; name=value sets one by name.
 Exit code 0 when the tool returns ok, 1 when it returns an error.
 """
@@ -33,7 +37,58 @@ def parse(name: str, words: list[str]) -> dict:
     return args
 
 
+def check_auth() -> int:
+    from copilot import config, llm
+    try:
+        settings = config.load()
+    except config.ConfigError as e:
+        print(f"Setup problem: {e}")
+        return 1
+    try:
+        result = llm.check_auth(settings)
+    except Exception as e:                        # any failure becomes a message, not a traceback
+        print(llm.explain_error(e, settings))
+        return 1
+    print(json.dumps(result, indent=2))
+    print("Gemini login works.")
+    return 0
+
+
+def print_answer(a) -> None:
+    print(f"\n=== Q: {a.question}")
+    if a.error:
+        print(f"ERROR: {a.error}")
+        return
+    print(a.text)
+    if a.warning:
+        print(f"\n{a.warning}")
+    print("\n--- tools")
+    for c in a.tool_calls:
+        status = "ok" if c["ok"] else f"error: {c['error']}"
+        print(f"  {c['name']}({json.dumps(c['args'])}) -> {status}")
+    g = a.guard or {}
+    print(f"--- number check: {'passed' if g.get('ok') else 'FAILED'}, {g.get('numbers_checked', 0)} numbers, "
+          f"{g.get('dates_checked', 0)} dates{', rewritten once' if a.rewritten else ''}")
+    earlier = " (from earlier in this conversation)" if a.sources_from_earlier else ""
+    print(f"--- sources{earlier}: files {a.sources['files']}, rules {a.sources['rules']}")
+
+
+def ask(questions: list[str], session=None) -> int:
+    from copilot import agent
+    session = session or agent.Session()
+    failed = False
+    for q in questions:
+        a = session.ask(q)
+        print_answer(a)
+        failed |= bool(a.error)
+    return 1 if failed else 0
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["check-auth"]:
+        return check_auth()
+    if argv[:1] == ["ask"]:
+        return ask(argv[1:])
     if not argv:
         for d in registry.declarations():
             params = d["parameters"]

@@ -11,7 +11,11 @@ user's question) after rounding to the answer's decimals. Also accepted:
   - the value without its sign ("1.97 pp better" from a deviation of -1.969)
   - the length of a list in a result ("8 methods")
   - numbers written inside result strings (the D refusal says "3 test-period records")
-Not checked: dates and times, rule IDs (F1 to F7), cause IDs (C1 to C5), and 0 and 1.
+Not checked as numbers: dates and times, rule IDs (F1 to F7), cause IDs (C1 to C5), and 0 and 1.
+
+Dates written as YYYY-MM-DD are checked separately: each must appear in a tool result, a tool
+call's arguments or the question. Dates in words ("November 2020", "1 July") are not checked;
+the system prompt tells the LLM to take dates from tools only.
 
 Limitation: a number with few digits is checked weakly. "4 pp" matches any value from 3.5 to 4.5,
 and with many numbers in the results one of them may fall there by chance. Measured against a
@@ -35,6 +39,7 @@ EXEMPT = [
     r"\b[FC]\d\b",                                          # F6, C2
 ]
 NUMBER = re.compile(r"(?<![\w.])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\w])")
+ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 ALWAYS_OK = {0.0, 1.0}
 
 
@@ -80,6 +85,24 @@ def allowed_numbers(results: list, extra_text: str = "") -> set[float]:
     return found | {v * 100.0 for v in found if v <= 1.0}
 
 
+def allowed_dates(results: list, extra_text: str = "") -> set[str]:
+    """Every YYYY-MM-DD date written anywhere in the results (timestamps included) or the question."""
+    found = set(ISO_DATE.findall(extra_text))
+
+    def walk(obj):
+        if isinstance(obj, str):
+            found.update(ISO_DATE.findall(obj))
+        elif isinstance(obj, dict):
+            for v in obj.values():
+                walk(v)
+        elif isinstance(obj, (list, tuple)):
+            for v in obj:
+                walk(v)
+
+    walk(results)
+    return found
+
+
 def _supported(value: float, decimals: int, allowed: set[float]) -> bool:
     if value in ALWAYS_OK:
         return True
@@ -88,20 +111,25 @@ def _supported(value: float, decimals: int, allowed: set[float]) -> bool:
 
 
 def check_answer(answer: str, results: list, question: str = "") -> dict:
-    """{'ok': bool, 'unsupported': [numbers as written], 'numbers_checked': int}."""
+    """{'ok': bool, 'unsupported': [numbers and dates as written], 'numbers_checked': int,
+    'dates_checked': int}."""
     allowed = allowed_numbers(results, question)
     found = numbers_in(answer)
     unsupported = [raw for raw, value, decimals in found if not _supported(value, decimals, allowed)]
-    return {"ok": not unsupported, "unsupported": unsupported, "numbers_checked": len(found)}
+    dates = ISO_DATE.findall(answer)
+    known = allowed_dates(results, question)
+    unsupported += [d for d in dict.fromkeys(dates) if d not in known]
+    return {"ok": not unsupported, "unsupported": unsupported, "numbers_checked": len(found),
+            "dates_checked": len(dates)}
 
 
 def rewrite_request(unsupported: list[str]) -> str:
     """Sent back to the LLM once when the check fails."""
-    return (f"These numbers in your answer are not in any tool result: {', '.join(unsupported)}. "
-            "Rewrite the answer using only numbers from the tool results. Call a tool if you need "
-            "a number you do not have. Do not compute new numbers yourself.")
+    return (f"These numbers or dates in your answer are not in any tool result: {', '.join(unsupported)}. "
+            "Rewrite the answer using only numbers and dates from the tool results. Call a tool if you "
+            "need one you do not have. Do not compute new numbers yourself.")
 
 
 def warning_text(unsupported: list[str]) -> str:
     """Shown with the answer when the rewrite still fails."""
-    return f"Warning: unverified number(s), not found in any tool result: {', '.join(unsupported)}"
+    return f"Warning: unverified number(s) or date(s), not found in any tool result: {', '.join(unsupported)}"

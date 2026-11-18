@@ -12,3 +12,9 @@ results/
 
 # Hand transcriptions cannot be regenerated. Keep them (as in A03).
 !raw/
+
+# Copilot settings and any Google credentials: never committed
+.env
+*-key.json
+*service-account*.json
+application_default_credentials.json
