@@ -7,9 +7,19 @@ import threading
 import time
 import tkinter as tk
 
+import json
+
 import pytest
 
-from copilot import agent, ui_tk
+from copilot import agent, checks, ui_tk
+
+
+@pytest.fixture(autouse=True)
+def online_log(tmp_path, monkeypatch):
+    """Answers in these tests go to a temporary log, not results/copilot_online_log.jsonl."""
+    path = tmp_path / "online.jsonl"
+    monkeypatch.setattr(checks, "LOG_PATH", path)
+    return path
 
 
 # ------------------------------------------------------------- formatting
@@ -204,3 +214,35 @@ def test_closed_window_can_be_reopened(root):
     w1.win.destroy()
     w2, _ = open_window(root)
     assert w2 is not w1 and w2.win.winfo_exists()
+
+
+# ----------------------------------------------------------- quality panel
+def test_quality_rows_and_metrics():
+    rows = ui_tk.quality_rows(answer(latency_s=12.34, tokens={"total": 5100}))
+    assert ("pass", "Numbers traced to tools", "7 numbers, 2 dates") in rows
+    assert ("n/a", "Verdict wording", "") in rows            # no assess_unit result in this answer
+    lines = ui_tk.metric_lines(answer(latency_s=12.34, tokens={"total": 5100}))
+    assert lines == ["Latency: 12.3 s", "Tool calls: 1", "Tokens: 5,100", "Rewrite asked: no"]
+    assert ui_tk.metric_lines(answer())[0] == "Latency: n/a"
+
+
+def test_panel_updates_and_logs(root, online_log):
+    w, _ = open_window(root, reply="Unit B is degraded.")
+    assert w.quality_labels == []
+    w.ask("How is unit B doing?")
+    pump(root, lambda: not w.busy)
+    assert ("fail", "No forbidden phrases") in w.quality_labels and w.answered == 1 and w.all_passed == 0
+    record = json.loads(online_log.read_text(encoding="utf-8").splitlines()[0])
+    assert record["question"] == "How is unit B doing?" and record["checks"]["forbidden"] == "fail"
+    assert not record["passed"] and record["tools"] == ["assess_unit"]
+    w.new_conversation()
+    assert w.answered == 0 and w.quality_labels == []
+
+
+def test_quality_panel_can_be_hidden(root):
+    w, _ = open_window(root)
+    assert w.quality.winfo_manager() == "pack"
+    w.toggle_quality()
+    assert w.quality.winfo_manager() == "" and w.quality_button.cget("text") == "Show quality"
+    w.toggle_quality()
+    assert w.quality.winfo_manager() == "pack" and w.quality_button.cget("text") == "Hide quality"

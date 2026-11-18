@@ -16,6 +16,7 @@ so the UI thread cannot crash.
 The model is reached through a conversation object with send_text() and send_tool_results()
 (llm.GeminiConversation). Tests pass a scripted fake instead, so they need no network.
 """
+import time
 from dataclasses import dataclass, field
 
 import load_field
@@ -39,6 +40,9 @@ class Answer:
     guard: dict | None = None           # the final number check
     rewritten: bool = False             # the number check asked for one rewrite
     sources_from_earlier: bool = False  # no tool ran for this answer: sources of earlier questions
+    tool_results: list[dict] = field(default_factory=list)  # raw results of this turn, for checks.py
+    latency_s: float | None = None      # seconds from question to answer
+    tokens: dict | None = None          # prompt / output / total tokens, when the model reports them
 
 
 class Session:
@@ -74,25 +78,32 @@ class Session:
                 results.append((call, result))
                 self.results.append(result)
                 self.call_args.append(args)
+                answer.tool_results.append(result)
                 answer.tool_calls.append({"name": name, "args": args, "ok": result["ok"],
                                           "error": None if result["ok"] else result["error"]["code"]})
                 _merge(answer.sources, result["sources"])
                 _merge(self.sources, result["sources"])
-            reply = conv.send_tool_results(results)
+            reply = _count(answer, conv.send_tool_results(results))
         return reply
 
     def ask(self, question: str) -> Answer:
+        started = time.monotonic()
+        answer = self._ask(question)
+        answer.latency_s = round(time.monotonic() - started, 2)
+        return answer
+
+    def _ask(self, question: str) -> Answer:
         answer = Answer(question=question)
         self.questions.append(question)
         budget = [MAX_ROUNDS]
         try:
             conv = self._connect()
-            reply = self._run_tools(conv.send_text(question), answer, budget)
+            reply = self._run_tools(_count(answer, conv.send_text(question)), answer, budget)
             check = self._check(reply.text)
             if not check["ok"]:
                 answer.rewritten = True
-                reply = self._run_tools(conv.send_text(guard.rewrite_request(check["unsupported"])),
-                                        answer, budget)
+                reply = self._run_tools(
+                    _count(answer, conv.send_text(guard.rewrite_request(check["unsupported"]))), answer, budget)
                 check = self._check(reply.text)
                 if not check["ok"]:
                     answer.warning = guard.warning_text(check["unsupported"])
@@ -114,6 +125,16 @@ class Session:
         prompt_facts = {**policy.THRESHOLDS, "test_period_from": load_field.TEST_FROM}
         return guard.check_answer(text, self.results + self.call_args + [prompt_facts],
                                   "\n".join(self.questions))
+
+
+def _count(answer: Answer, reply):
+    """Adds one request's token counts to the answer. Fakes in tests have no usage: tokens stay None."""
+    usage = getattr(reply, "usage", None)
+    if usage:
+        answer.tokens = answer.tokens or {k: 0 for k in usage}
+        for k, v in usage.items():
+            answer.tokens[k] = answer.tokens.get(k, 0) + v
+    return reply
 
 
 def _merge(into: dict, sources: dict):

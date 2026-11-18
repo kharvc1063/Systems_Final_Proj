@@ -54,9 +54,19 @@ class Reply:
     """What the model sent back: its text and the tool calls it asks for, in the SDK-free form
     agent.py uses. calls is a list of (id, name, args)."""
 
-    def __init__(self, text: str, calls: list[tuple[str | None, str, dict]]):
+    def __init__(self, text: str, calls: list[tuple[str | None, str, dict]], usage: dict | None = None):
         self.text = text
         self.calls = calls
+        self.usage = usage          # prompt / output / thinking / total tokens of this one request
+
+
+def usage_of(response) -> dict | None:
+    """Token counts Vertex AI reports for one request (thinking tokens are billed as output)."""
+    u = getattr(response, "usage_metadata", None)
+    if u is None:
+        return None
+    return {"prompt": u.prompt_token_count or 0, "output": u.candidates_token_count or 0,
+            "thinking": u.thoughts_token_count or 0, "total": u.total_token_count or 0}
 
 
 class GeminiConversation:
@@ -84,7 +94,7 @@ class GeminiConversation:
         parts = (response.candidates[0].content.parts or []) if response.candidates else []
         text = "".join(p.text for p in parts if p.text and not p.thought)
         calls = [(c.id, c.name, dict(c.args or {})) for c in (response.function_calls or [])]
-        return Reply(text.strip(), calls)
+        return Reply(text.strip(), calls, usage_of(response))
 
     def send_text(self, text: str) -> Reply:
         return self._reply(self._chat.send_message(text))
@@ -95,6 +105,17 @@ class GeminiConversation:
         parts = [t.Part(function_response=t.FunctionResponse(id=call_id, name=name, response=result))
                  for (call_id, name, _), result in results]
         return self._reply(self._chat.send_message(parts))
+
+
+def plain_answer(settings: Settings, system_prompt: str, question: str) -> Reply:
+    """One question to the same model with no tools and no data: the eval baseline."""
+    from google.genai import types
+    client = make_client(settings)
+    config = types.GenerateContentConfig(
+        system_instruction=system_prompt,
+        thinking_config=types.ThinkingConfig(thinking_level=settings.thinking_level))
+    response = client.models.generate_content(model=settings.model, contents=question, config=config)
+    return Reply((response.text or "").strip(), [], usage_of(response))
 
 
 def check_auth(settings: Settings) -> dict:

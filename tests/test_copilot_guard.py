@@ -110,3 +110,10 @@ def test_dates_in_words_are_not_checked():
 def test_messages():
     assert "5.1" in guard.rewrite_request(["5.1"])
     assert "5.1" in guard.warning_text(["5.1"])
+
+
+def test_markdown_numbering_is_not_a_number():
+    text = "### 2. Mechanical health\n3) Check the seals\n  12. last item\n- 4. nested"
+    assert guard.numbers_in(text) == []
+    # a number that only looks like a list item mid-line, or a decimal at line start, is still read
+    assert [v for _, v, _ in guard.numbers_in("deviation 2. pp\n3.59 pp")] == [2.0, 3.59]

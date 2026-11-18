@@ -8,7 +8,11 @@ Regression_Studio.py uses for training. Only the main thread touches the widgets
 thread-safe, like a C GUI loop that must not be called from an interrupt handler.
 
 Formatting and the summary line under each answer are plain functions (markdown_segments,
-meta_line), so they are tested without a window.
+meta_line, quality_rows), so they are tested without a window.
+
+The quality panel on the right shows the online checks of copilot/checks.py for the last answer,
+and a running count for the conversation. The worker thread also appends each answer to
+results/copilot_online_log.jsonl (checks.append_log), so the UI never waits on the disk.
 """
 import json
 import queue
@@ -18,10 +22,13 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from copilot import agent
+from copilot import agent, checks
 
 PRIMARY = "#8A00E5"                  # Regression Studio's accent colour
 MUTED, AMBER, RED = "#6b6b6b", "#9a5b00", "#c62828"
+GREEN = "#2e7d32"
+SYMBOL = {checks.PASS: ("✔", GREEN), checks.FAIL: ("✖", RED), checks.NA: ("–", MUTED)}
+PANEL_WIDTH = 250
 FONT = ("Segoe UI", 10)
 BUTTON = "Copilot.TButton"
 POLL_MS = 100
@@ -99,6 +106,20 @@ def meta_line(answer: agent.Answer) -> str:
     return "\n".join(parts)
 
 
+def quality_rows(answer: agent.Answer) -> list[tuple[str, str, str]]:
+    """(status, label, detail) for each online check of one answer."""
+    return [(c.status, checks.LABELS[c.name], c.detail) for c in checks.online_checks(answer)]
+
+
+def metric_lines(answer: agent.Answer) -> list[str]:
+    m = checks.metrics(answer)
+    lines = [f"Latency: {m['latency_s']:.1f} s" if m["latency_s"] is not None else "Latency: n/a",
+             f"Tool calls: {m['tool_calls']}",
+             f"Tokens: {m['tokens']:,}" if m["tokens"] else "Tokens: n/a",
+             f"Rewrite asked: {'yes' if m['rewritten'] else 'no'}"]
+    return lines
+
+
 # ---------------------------------------------------------------------------
 # the window
 # ---------------------------------------------------------------------------
@@ -109,10 +130,11 @@ class CopilotWindow:
         self.results: queue.Queue = queue.Queue()
         self.busy = False
         self.started = 0.0
+        self.answered = self.all_passed = 0      # this conversation, for the quality panel
 
         self.win = tk.Toplevel(root)
         self.win.title("Field Copilot")
-        self.win.geometry("980x760")
+        self.win.geometry("1200x760")
         self._build()
         self.win.after(POLL_MS, self._poll)
 
@@ -140,6 +162,8 @@ class CopilotWindow:
             self.quick_buttons.append(b)
         self.new_button = ttk.Button(bar, text="New conversation", style=BUTTON, command=self.new_conversation)
         self.new_button.pack(side=tk.RIGHT)
+        self.quality_button = ttk.Button(bar, text="Hide quality", style=BUTTON, command=self.toggle_quality)
+        self.quality_button.pack(side=tk.RIGHT, padx=(0, 6))
 
         # the status line and the input bar are packed before the transcript, at the bottom, so a
         # short window shrinks the transcript instead of pushing the input bar out of sight
@@ -159,11 +183,16 @@ class CopilotWindow:
 
         body = tk.Frame(self.win)
         body.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
+        # packed first on the right, so it stays the rightmost column
+        self.quality = tk.Frame(body, width=PANEL_WIDTH, bd=1, relief="solid", bg="white")
+        self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0))
+        self.quality.pack_propagate(False)       # keep the fixed width whatever the labels hold
         self.text = tk.Text(body, wrap="word", font=FONT, relief="flat", padx=12, pady=10,
                             state="disabled", cursor="arrow")
         scroll = ttk.Scrollbar(body, command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self._scroll = scroll
         self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t = self.text
         t.tag_configure("you", font=("Segoe UI", 10, "bold"), foreground=PRIMARY, spacing1=10)
@@ -178,7 +207,45 @@ class CopilotWindow:
         t.tag_configure("intro", foreground=MUTED)
 
         self._write([(INTRO, ("intro",))])
+        self.show_quality(None)
         self.entry.focus_set()
+
+    # ------------------------------------------------------------ quality panel
+    def _panel_label(self, text, fg="black", font=("Segoe UI", 9), pady=(0, 2)):
+        tk.Label(self.quality, text=text, fg=fg, bg="white", font=font, anchor="w", justify="left",
+                 wraplength=PANEL_WIDTH - 20).pack(fill=tk.X, padx=10, pady=pady)
+
+    def show_quality(self, answer: agent.Answer | None):
+        """Redraws the panel for the last answer (None: before the first answer)."""
+        for child in self.quality.winfo_children():
+            child.destroy()
+        self.quality_labels = []                 # (status, label) shown, for the tests
+        self._panel_label("Answer quality", font=("Segoe UI", 11, "bold"), pady=(10, 6))
+        if answer is None:
+            self._panel_label("Checks on each answer appear here.", fg=MUTED)
+        else:
+            for status, label, detail in quality_rows(answer):
+                symbol, colour = SYMBOL[status]
+                self._panel_label(f"{symbol}  {label}", fg=colour if status != checks.NA else MUTED)
+                if detail and status == checks.FAIL:
+                    self._panel_label(f"     {detail}", fg=MUTED, font=("Segoe UI", 8))
+                self.quality_labels.append((status, label))
+            self._panel_label("", pady=(2, 0))
+            for line in metric_lines(answer):
+                self._panel_label(line, fg=MUTED)
+        if self.answered:
+            self._panel_label(f"This conversation: {self.all_passed} of {self.answered} answers passed "
+                              "every check", fg=MUTED, pady=(10, 2))
+        self._panel_label("– means the check does not apply to this answer.", fg=MUTED,
+                          font=("Segoe UI", 8), pady=(10, 2))
+
+    def toggle_quality(self):
+        if self.quality.winfo_manager():
+            self.quality.pack_forget()
+            self.quality_button.configure(text="Show quality")
+        else:
+            self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0), before=self._scroll)
+            self.quality_button.configure(text="Hide quality")
 
     # ------------------------------------------------------------ helpers
     def _write(self, segments):
@@ -224,6 +291,10 @@ class CopilotWindow:
             answer = session.ask(question)
         except Exception as e:                      # Session.ask catches its own errors; belt and braces
             answer = agent.Answer(question=question, error=f"{type(e).__name__}: {e}")
+        try:
+            checks.append_log(answer)
+        except Exception:                           # a failed log line must never lose the answer
+            pass
         self.results.put((session, answer))
 
     def _poll(self):
@@ -253,6 +324,9 @@ class CopilotWindow:
         if meta:
             segs.append((meta + "\n", ("meta",)))
         self._write(segs)
+        self.answered += 1
+        self.all_passed += checks.passed(checks.online_checks(answer))
+        self.show_quality(answer)
 
     def new_conversation(self):
         if self.busy:
@@ -262,6 +336,8 @@ class CopilotWindow:
         self.text.delete("1.0", "end")
         self.text.configure(state="disabled")
         self._write([(INTRO, ("intro",))])
+        self.answered = self.all_passed = 0
+        self.show_quality(None)
 
 
 _windows: dict[int, CopilotWindow] = {}       # one copilot window per main window

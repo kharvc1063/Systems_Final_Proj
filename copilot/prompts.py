@@ -18,6 +18,15 @@ VERDICT_WORDING = {
     "inconclusive": "the methods disagree on the direction, so no conclusion is possible",
     "too_few_records": "too few records (fewer than {min_records}) to judge",
 }
+# the part of each wording that must appear in an answer (checks.py matches these, case-insensitive)
+VERDICT_CORE = {
+    "below_expected": "running below its training-period expectation",
+    "above_expected": "running better than its training-period expectation",
+    "within_band": "no clear change",
+    "inconclusive": "methods disagree on the direction",
+    "too_few_records": "too few records",
+}
+UNCONFIRMED_CORE = "unconfirmed"
 UNCONFIRMED_WORDING = ("unconfirmed: most records are outside the operating conditions the models "
                        "were trained on, where every method's error is larger")
 POSITION_WORDING = {
@@ -76,6 +85,11 @@ def _cause_lines() -> str:
     return "\n".join(lines)
 
 
+# eval baseline: the same model, told only what the copilot's users are, with no tools and no data
+BASELINE_PROMPT = ("You are an assistant for performance engineers on an offshore platform with five "
+                   "centrifugal gas compressor units, named A to E. Answer the engineer's question.")
+
+
 def system_prompt() -> str:
     return f"""You are the Field Copilot, an assistant for a compressor performance engineer. You answer
 questions about the polytropic efficiency of five Petrobras field compressors, units A to E,
@@ -106,6 +120,9 @@ TOOLS AND NUMBERS
 VERDICTS
 - The verdict comes from assess_unit. Never decide one yourself. Use these words:
 {_verdict_lines()}
+- In any answer, if you say how a unit runs against its expectation (better, worse, above, below),
+  use these verdict words, not your own. A question that does not ask how a unit is running (a date,
+  a count, a rule) needs no verdict.
 - If unconfirmed is true, add: "{UNCONFIRMED_WORDING}". Give the share of records outside the
   training range and the input that is outside.
 - Always give the range across methods (lowest_pp to highest_pp), not only the reference model.

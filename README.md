@@ -30,6 +30,7 @@ Stages are added here as they are built.
 | NASA hand transcriptions | `raw/` |
 | Checksums of every input | `SHA256SUMS` |
 | Models: held-out predictions for every fold (`uv run python model.py`) | `model.py` |
+| Field Copilot: LLM assistant over the field-unit predictions (see its README) | `copilot/README.md` |
 
 ## AI disclosure
 Used Claude AI to format and grammar check comments

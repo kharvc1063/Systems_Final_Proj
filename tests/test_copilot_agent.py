@@ -239,3 +239,19 @@ def test_cli_prints_answer_tools_and_check(capsys):
     assert cli.ask(["How is B?"], session=s) == 0
     out = capsys.readouterr().out
     assert "B is checked." in out and "unit_summary" in out and "number check: passed" in out
+
+
+# ------------------------------------------------------------- token counts
+def test_tokens_summed_over_requests():
+    s, _ = session(
+        Reply("", [call("unit_summary", {"unit": "B"})], {"prompt": 10, "output": 2, "thinking": 3, "total": 15}),
+        Reply("No numbers here.", [], {"prompt": 20, "output": 5, "thinking": 0, "total": 25}),
+    )
+    a = s.ask("How is unit B doing?")
+    assert a.tokens == {"prompt": 30, "output": 7, "thinking": 3, "total": 40}
+    assert a.latency_s is not None and a.latency_s >= 0
+
+
+def test_tokens_none_when_model_reports_none():
+    s, _ = session(Reply("Hello.", []))
+    assert s.ask("hi").tokens is None

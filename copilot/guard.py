@@ -11,7 +11,8 @@ user's question) after rounding to the answer's decimals. Also accepted:
   - the value without its sign ("1.97 pp better" from a deviation of -1.969)
   - the length of a list in a result ("8 methods")
   - numbers written inside result strings (the D refusal says "3 test-period records")
-Not checked as numbers: dates and times, rule IDs (F1 to F7), cause IDs (C1 to C5), and 0 and 1.
+Not checked as numbers: dates and times, rule IDs (F1 to F7), cause IDs (C1 to C5), 0 and 1, and
+markdown numbering at the start of a line ("### 2. Mechanical", "3) Check the seals").
 
 Dates written as YYYY-MM-DD are checked separately: each must appear in a tool result, a tool
 call's arguments or the question. Dates in words ("November 2020", "1 July") are not checked;
@@ -43,7 +44,11 @@ ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 ALWAYS_OK = {0.0, 1.0}
 
 
+LIST_MARKER = re.compile(r"^(\s*(?:#+\s*|[*-]\s+)?)\d{1,2}[.)](?=\s)", re.MULTILINE)
+
+
 def _strip_exempt(text: str) -> str:
+    text = LIST_MARKER.sub(" ", text)
     for pattern in EXEMPT:
         text = re.sub(pattern, " ", text, flags=re.IGNORECASE)
     return text
