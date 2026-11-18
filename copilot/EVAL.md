@@ -62,6 +62,10 @@ Targeted live run after these changes (the 6 new cases, plus `causes_C_not_offer
 question now gets the right reason: 5000 rpm is below every unit's training speeds, and a 20% drop
 (to about 62.5%) lies below every unit's training efficiencies.
 
+Quick run after these changes (`--quick`, first case of each of the 8 categories, including
+`whatif_predict`): 8/8 passed, grounding 8/8 (`results/copilot_eval_quick.json`). The full 41-case run
+has not been repeated; the Results section below is the last full run (35 cases).
+
 ## Results
 
 <!-- RESULTS START (written by eval_run.py) -->
