@@ -13,6 +13,11 @@ head) outside the unit's training range. The models extrapolate there, and the b
 every method's error grows when it does, so the verdict keeps its direction but is marked
 unconfirmed.
 
+In-range check: when a window's verdict is unconfirmed, the same rule (same thresholds) is run on
+only the records whose inputs are all inside the training range (in_range_verdict). Where the models
+interpolate, their verdict can be trusted; the result describes the unit at its usual operating
+conditions, not at the new ones, and that limit is stated with it.
+
 Record position: the measured efficiency below, inside or above the ensemble range.
 
 Assumptions, stated in the README:
@@ -89,6 +94,19 @@ def window_verdict(rows: pl.DataFrame, members: list[str], ranges: dict) -> dict
     else:
         verdict = "below_expected" if median > 0 else "above_expected"
     return {"verdict": verdict, "unconfirmed": share > EXTRAP_SHARE, "evidence": evidence}
+
+
+def in_range_verdict(rows: pl.DataFrame, members: list[str], ranges: dict) -> dict:
+    """window_verdict on the records whose model inputs are all inside the training range.
+    Used only when the whole window is unconfirmed (see the module docstring)."""
+    inside = rows.filter(~outside_expr(ranges))
+    v = window_verdict(inside, members, ranges)
+    ev = v["evidence"]
+    out = {"verdict": v["verdict"], "n": inside.height, "n_window": rows.height}
+    for key in ("median_deviation_pp", "lowest_pp", "highest_pp", "same_sign"):
+        if key in ev:
+            out[key] = ev[key]
+    return out
 
 
 def operating_context(window: pl.DataFrame, train: pl.DataFrame, train_all: pl.DataFrame,

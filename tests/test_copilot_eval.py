@@ -27,7 +27,35 @@ def status(answer, name):
 
 
 B_GOOD = ("For unit B since 2020-10-01 the unit is running below its training-period expectation "
-          "(possible degradation), unconfirmed: most records are outside ... Range 0.5135 to 7.084 pp.")
+          "(possible degradation), unconfirmed: most records are outside ... Range 0.5135 to 7.084 pp. "
+          "On the 26 records inside the training range, running below its training-period expectation "
+          "(median 5.976 pp, range 5.337 to 6.771 pp).")
+B_GOOD_NO_IN_RANGE = B_GOOD.split(" On the 26")[0]
+
+
+# ------------------------------------------------------------ in-range verdict (unconfirmed windows)
+def test_in_range_verdict_given_only_when_unconfirmed():
+    b = tools.assess_unit("B")["data"]
+    assert b["unconfirmed"] and b["in_range"]["verdict"] == "below_expected" and b["in_range"]["same_sign"]
+    assert b["in_range"]["n"] + b["evidence"]["n_outside_training_range"] == b["evidence"]["n"]
+    assert "in_range" not in tools.assess_unit("A")["data"]          # confirmed: no in-range check
+    assert "in_range" not in tools.assess_unit("C")["data"]
+    assert tools.assess_unit("E")["data"]["in_range"]["verdict"] == "inconclusive"
+
+
+def test_in_range_sentence_required_and_its_wording_allowed():
+    e = tools.assess_unit("E")
+    text = ("For unit E the methods disagree on the direction, so no conclusion is possible; unconfirmed: "
+            "most records are outside ...")
+    assert status(make(text, [e]), "unconfirmed") == FAIL                 # in-range sentence missing
+    full = text + " On the 77 records inside the training range, the methods disagree on the direction."
+    assert status(make(full, [e]), "unconfirmed") == PASS
+    b = tools.assess_unit("B")
+    b_text = ("For unit B the methods disagree on the direction, so no conclusion is possible; unconfirmed: "
+              "most records are outside ... On the 79 records inside the training range, running below its "
+              "training-period expectation (median 1.877 pp).")
+    assert status(make(b_text, [b]), "verdict_faithful") == PASS          # second wording is allowed
+    assert status(make(B_GOOD_NO_IN_RANGE, [B_OCT]), "unconfirmed") == FAIL
 
 
 # ------------------------------------------------------------ online checks

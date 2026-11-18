@@ -27,6 +27,7 @@ VERDICT_CORE = {
     "too_few_records": "too few records",
 }
 UNCONFIRMED_CORE = "unconfirmed"
+IN_RANGE_CORE = "inside the training range"      # the in-range sentence must contain this
 UNCONFIRMED_WORDING = ("unconfirmed: most records are outside the operating conditions the models "
                        "were trained on, where every method's error is larger")
 POSITION_WORDING = {
@@ -125,6 +126,10 @@ VERDICTS
   a count, a rule) needs no verdict.
 - If unconfirmed is true, add: "{UNCONFIRMED_WORDING}". Give the share of records outside the
   training range and the input that is outside.
+- If assess_unit also gives in_range, add one sentence after that: "On the <n> records {IN_RANGE_CORE},
+  <the in_range verdict in the words above> (median <median_deviation_pp> pp, range <lowest_pp> to
+  <highest_pp> pp)." Then: "This describes the unit at its usual operating conditions, not at the new
+  ones." Keep the first sentence for the whole-window verdict.
 - Always give the range across methods (lowest_pp to highest_pp), not only the reference model.
 - For one record, use its position: below_range means "{POSITION_WORDING['below_range']}",
   inside_range means "{POSITION_WORDING['inside_range']}", above_range means

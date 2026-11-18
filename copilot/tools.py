@@ -401,8 +401,10 @@ def assess_unit(unit: str, start: str | None = None, end: str | None = None,
                 bucket: str | None = None) -> dict:
     """Verdict on one unit's efficiency for the test period, a date range, or each week or month:
     below_expected, above_expected, within_band, inconclusive or too_few_records, marked unconfirmed
-    when most records lie outside the training range. Also returns the evidence (each method's mean
-    deviation) and the operating point and gas against the training period, for checking causes."""
+    when most records lie outside the training range. When unconfirmed, also returns in_range: the
+    same verdict on only the records inside the training range, where the models can be trusted.
+    Also returns the evidence (each method's mean deviation) and the operating point and gas against
+    the training period, for checking causes."""
     u, rows, error = _unit_rows(unit)
     if error:
         return error
@@ -436,6 +438,8 @@ def assess_unit(unit: str, start: str | None = None, end: str | None = None,
         stamps = [rows["timestamp"].min(), rows["timestamp"].max()]
     else:
         payload |= _assess(rows, members, ranges, train, train_all, u)
+        if payload["unconfirmed"]:
+            payload["in_range"] = policy.in_range_verdict(rows, members, ranges)
         stamps = [payload["first"], payload["last"]]
     return ok(_rounded(payload), files=files, rules=("F6", "F7"), timestamps=stamps)
 

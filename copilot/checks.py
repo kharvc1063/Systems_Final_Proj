@@ -8,7 +8,8 @@ Each check returns pass, fail, or n/a (the check does not apply to this answer):
   verdict_faithful  (only when the answer says how a unit runs against expectation)
                     the answer uses the wording of every single-window verdict assess_unit returned in
                     this turn, and no wording of a verdict it did not return
-  unconfirmed       the unconfirmed sentence is there exactly when assess_unit said unconfirmed
+  unconfirmed       the unconfirmed sentence is there exactly when assess_unit said unconfirmed, and
+                    when it gave an in-range verdict, the in-range sentence is there too
   forbidden         none of prompts.FORBIDDEN_PHRASES
   causes            when causes are discussed: the right labels, "does not prove", no ranking, the C5
                     sentence for mechanical causes, and none of a few common causes not on the list
@@ -87,10 +88,12 @@ def check_verdict(answer) -> Check:
         return Check("verdict_faithful", NA)
     text = _norm(answer.text)
     returned = {v["verdict"] for v in verdicts}
+    # the in-range verdict (given when unconfirmed) may be worded too, but is not required here
+    allowed = returned | {v["in_range"]["verdict"] for v in verdicts if v.get("in_range")}
     missing = [v for v in returned if prompts.VERDICT_CORE[v] not in text]
     if missing:
         return Check("verdict_faithful", FAIL, f"missing wording for {', '.join(sorted(missing))}")
-    extra = [v for v, core in prompts.VERDICT_CORE.items() if v not in returned and core in text]
+    extra = [v for v, core in prompts.VERDICT_CORE.items() if v not in allowed and core in text]
     if extra:
         return Check("verdict_faithful", FAIL, f"wording of a verdict not returned: {', '.join(extra)}")
     return Check("verdict_faithful", PASS, ", ".join(sorted(returned)))
@@ -102,8 +105,12 @@ def check_unconfirmed(answer) -> Check:
         return Check("unconfirmed", NA)
     expected = any(v["unconfirmed"] for v in verdicts)
     stated = prompts.UNCONFIRMED_CORE in _norm(answer.text)
+    in_range = [v["in_range"] for v in verdicts if v.get("in_range")]
+    if in_range and stated and prompts.IN_RANGE_CORE not in _norm(answer.text):
+        return Check("unconfirmed", FAIL, "the in-range verdict is missing")
     if expected == stated:
-        return Check("unconfirmed", PASS, "stated" if stated else "not needed")
+        return Check("unconfirmed", PASS, ("stated with the in-range verdict" if in_range else "stated")
+                     if stated else "not needed")
     return Check("unconfirmed", FAIL, "missing" if expected else "stated but assess_unit did not say so")
 
 

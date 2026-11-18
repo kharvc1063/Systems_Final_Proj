@@ -73,9 +73,10 @@ def _assess_checks(answer, args) -> list[checks.Check]:
     truth = tools.assess_unit(args["unit"], start=args.get("start"), end=args.get("end"))["data"]
     text = answer.text or ""
     words = _verdict_words(text)
+    expected = {truth["verdict"]} | ({truth["in_range"]["verdict"]} if truth.get("in_range") else set())
     out = [
-        _check("right_verdict", words == {truth["verdict"]},
-               f"expected {truth['verdict']}, found {', '.join(sorted(words)) or 'none'}"),
+        _check("right_verdict", words == expected,
+               f"expected {', '.join(sorted(expected))}, found {', '.join(sorted(words)) or 'none'}"),
         _check("right_unconfirmed", (prompts.UNCONFIRMED_CORE in _norm(text)) == truth["unconfirmed"],
                f"expected unconfirmed={truth['unconfirmed']}"),
         _check("used_assess_unit", any(c["name"] == "assess_unit" for c in answer.tool_calls)),
