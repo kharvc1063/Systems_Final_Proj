@@ -155,11 +155,11 @@ def test_status_shows_elapsed_time(root):
     assert w.status.cget("text") == "Ready"
 
 
-def test_quick_button_asks_the_unit_question(root):
+def test_sidebar_row_asks_the_unit_question(root):
     w, sessions = open_window(root)
-    w.quick_buttons[3].invoke()                       # Unit D
+    w.select_unit("D")
     pump(root, lambda: not w.busy)
-    assert sessions[0].asked == ["How is unit D doing?"]
+    assert sessions[0].asked == ["How is unit D doing?"] and w.selected_unit == "D"
 
 
 def test_error_is_shown(root):
@@ -285,3 +285,38 @@ def test_new_conversation_button_disabled_while_thinking(root):
     gate.set()
     pump(root, lambda: not w.busy)
     assert w.new_button.cget("state") == "normal"
+
+
+# ------------------------------------------------------------------ sidebar
+def test_sidebar_statuses_match_the_tool_output():
+    from copilot import tools, ui_format
+    st = ui_tk.unit_statuses()
+    assert list(st) == list("ABCDE")
+    for u, s in st.items():
+        assert s == ui_format.status(tools.assess_unit(u))
+    assert (st["B"].chip, st["B"].line) == ("Inconclusive", "Methods disagree · unconfirmed")
+    assert (st["D"].tone, st["D"].chip, st["D"].line) == ("none", "No baseline", "No test records")
+
+
+def test_sidebar_rows_click_and_highlight(root):
+    from copilot import ui_theme as th
+    w, sessions = open_window(root)
+    assert set(w.unit_rows) == set("ABCDE") and w.selected_unit is None
+    w.select_unit("B")
+    root.update()
+    assert w.selected_unit == "B" and w.unit_rows["B"].cget("bg") == th.ACCENT_LIGHT
+    assert w.unit_rows["A"].cget("bg") == th.CARD
+    pump(root, lambda: not w.busy)
+    assert sessions[0].asked == ["How is unit B doing?"]
+
+
+def test_sidebar_click_ignored_while_thinking(root):
+    gate = threading.Event()
+    w, sessions = open_window(root, gate=gate)
+    w.select_unit("A")
+    root.update()
+    w.select_unit("C")                               # busy: no second question, selection stays
+    assert w.selected_unit == "A"
+    gate.set()
+    pump(root, lambda: not w.busy)
+    assert sessions[0].asked == ["How is unit A doing?"]

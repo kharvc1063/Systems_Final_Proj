@@ -20,19 +20,24 @@ import re
 import threading
 import time
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import ttk
 
-from copilot import agent, checks
+from copilot import agent, checks, registry
+from copilot import ui_format as fmt
 from copilot import ui_theme as th
 
 PANEL_WIDTH = th.PANEL_WIDTH
 BUTTON = th.BUTTON
 SYMBOL = {checks.PASS: ("✔", th.GOOD), checks.FAIL: ("✖", th.FAIL), checks.NA: ("–", th.NONE)}
 POLL_MS = 100
-QUICK = {u: f"How is unit {u} doing?" for u in "ABCDE"}
+UNITS = ("A", "B", "C", "D", "E")
+QUICK = {u: f"How is unit {u} doing?" for u in UNITS}
+SIDEBAR_MIN_WIDTH = 230
+DOT = 12                              # sidebar status dot, px
 HEADER_TITLE = "Field Copilot"
 HEADER_NOTE = "Efficiency of field units A to E · Baseline: model.py predictions · Test period from 1 Jul 2020"
-INTRO = ("Ask about the efficiency of units A to E, or use a quick button. Answers take 10 to 30 "
+INTRO = ("Ask about the efficiency of units A to E, or pick a unit on the left. Answers take 10 to 30 "
          "seconds. Every number is checked against the tool results.\n\n")
 
 
@@ -117,6 +122,21 @@ def metric_lines(answer: agent.Answer) -> list[str]:
     return lines
 
 
+def sidebar_width(win: tk.Misc) -> int:
+    """Wide enough for "Unit A" and the longest status label on one line, measured with the real
+    fonts, so it also fits at 125% or 150% Windows display scaling."""
+    name = tkfont.Font(win, font=th.BODY_BOLD).measure("Unit A")
+    chips = [chip for _, chip in fmt.CHIP.values()] + ["No baseline", "Failed"]
+    chip = max(tkfont.Font(win, font=th.SECONDARY_BOLD).measure(c) for c in chips)
+    return max(SIDEBAR_MIN_WIDTH, th.XS + DOT + 3 * th.S + 4 + name + th.M + chip + th.S + th.XS + 2)
+
+
+def unit_statuses() -> dict[str, fmt.Status]:
+    """The sidebar: each unit's status from assess_unit over its whole test period, through the
+    same registry call the model uses. Deterministic, no LLM, about 0.04 s for all five."""
+    return {u: fmt.status(registry.call("assess_unit", {"unit": u})) for u in UNITS}
+
+
 # ---------------------------------------------------------------------------
 # the window
 # ---------------------------------------------------------------------------
@@ -160,15 +180,6 @@ class CopilotWindow:
         # wrap to the space left of the buttons instead of clipping when the window is narrow
         titles.bind("<Configure>", lambda e: self.header_note.configure(wraplength=max(e.width - th.S, 200)))
 
-        bar = tk.Frame(self.win, bg=th.BG)
-        bar.pack(fill=tk.X, padx=th.M, pady=(th.S, th.XS))
-        tk.Label(bar, text="Quick:", font=th.BODY, bg=th.BG, fg=th.TEXT).pack(side=tk.LEFT)
-        self.quick_buttons = []
-        for unit, question in QUICK.items():
-            b = ttk.Button(bar, text=f"Unit {unit}", style=BUTTON, width=7, command=lambda q=question: self.ask(q))
-            b.pack(side=tk.LEFT, padx=2)
-            self.quick_buttons.append(b)
-
         # the status line and the input bar are packed before the transcript, at the bottom, so a
         # short window shrinks the transcript instead of pushing the input bar out of sight
         status = tk.Frame(self.win, bg=th.BG)
@@ -186,7 +197,15 @@ class CopilotWindow:
         self.ask_button.pack(side=tk.LEFT, padx=(6, 0))
 
         body = tk.Frame(self.win, bg=th.BG)
-        body.pack(fill=tk.BOTH, expand=True, padx=th.M, pady=th.XS)
+        body.pack(fill=tk.BOTH, expand=True, padx=th.M, pady=(th.M, th.XS))
+        # packed first on the left, so it stays the leftmost column
+        self.sidebar_px = sidebar_width(self.win)
+        self.sidebar = tk.Frame(body, width=self.sidebar_px, bg=th.CARD, highlightthickness=1,
+                                highlightbackground=th.BORDER)
+        self.sidebar.pack(side=tk.LEFT, fill=tk.Y, padx=(0, th.S))
+        self.sidebar.pack_propagate(False)
+        self.selected_unit: str | None = None
+        self.build_sidebar()
         # packed first on the right, so it stays the rightmost column
         self.quality = tk.Frame(body, width=PANEL_WIDTH, bg=th.CARD, highlightthickness=1,
                                 highlightbackground=th.BORDER)
@@ -215,6 +234,56 @@ class CopilotWindow:
         self._write([(INTRO, ("intro",))])
         self.show_quality(None)
         self.entry.focus_set()
+
+    # ------------------------------------------------------------ unit sidebar
+    def build_sidebar(self):
+        """One row per unit: coloured dot, name, status label, one short line."""
+        for child in self.sidebar.winfo_children():
+            child.destroy()
+        tk.Label(self.sidebar, text="Units", font=th.HEADING, bg=th.CARD, fg=th.TEXT,
+                 anchor="w").pack(fill=tk.X, padx=th.M, pady=(th.M, th.XS))
+        tk.Label(self.sidebar, text="Whole test period · click to ask", font=th.SECONDARY,
+                 bg=th.CARD, fg=th.MUTED, anchor="w", justify="left",
+                 wraplength=self.sidebar_px - 2 * th.M).pack(fill=tk.X, padx=th.M, pady=(0, th.S))
+        self.statuses = unit_statuses()
+        self.unit_rows: dict[str, tk.Frame] = {}
+        for unit, st in self.statuses.items():
+            # name and status on one line (the width is measured to fit), the short line below
+            row = tk.Frame(self.sidebar, bg=th.CARD, cursor="hand2")
+            row.pack(fill=tk.X, padx=th.XS, pady=1)
+            dot = tk.Canvas(row, width=DOT, height=DOT, bg=th.CARD, highlightthickness=0)
+            dot.create_oval(1, 1, DOT - 1, DOT - 1, fill=th.TONES[st.tone], outline="")
+            dot.grid(row=0, column=0, padx=(th.S + 4, th.S), pady=(th.S, 0))
+            tk.Label(row, text=f"Unit {unit}", font=th.BODY_BOLD, bg=th.CARD, fg=th.TEXT,
+                     anchor="w").grid(row=0, column=1, sticky="w", pady=(th.S - 2, 0))
+            tk.Label(row, text=st.chip, font=th.SECONDARY_BOLD, bg=th.CARD, fg=th.TONES[st.tone],
+                     anchor="e").grid(row=0, column=2, sticky="e", padx=(th.M, th.S), pady=(th.S - 2, 0))
+            tk.Label(row, text=st.line, font=th.SECONDARY, bg=th.CARD, fg=th.MUTED, anchor="w",
+                     justify="left", wraplength=self.sidebar_px - DOT - 4 * th.S).grid(
+                row=1, column=1, columnspan=2, sticky="w", pady=(0, th.S - 2))
+            row.columnconfigure(2, weight=1)
+            for w in (row, *row.winfo_children()):
+                w.bind("<Button-1>", lambda e, u=unit: self.select_unit(u))
+            self.unit_rows[unit] = row
+        self._paint_selection()
+
+    def _paint_selection(self):
+        for unit, row in self.unit_rows.items():
+            bg = th.ACCENT_LIGHT if unit == self.selected_unit else th.CARD
+            for w in (row, *row.winfo_children()):
+                w.configure(bg=bg)
+
+    def select_unit(self, unit: str):
+        """Selects the unit and asks its quick question. Ignored while an answer is running."""
+        if self.busy:
+            return
+        self.selected_unit = unit
+        self._paint_selection()
+        self.on_unit_selected(unit)
+        self.ask(QUICK[unit])
+
+    def on_unit_selected(self, unit: str):
+        """Hook for the chart (step 6)."""
 
     # ------------------------------------------------------------ quality panel
     def _panel_label(self, text, fg=th.TEXT, font=th.SECONDARY, pady=(0, 2)):
@@ -266,7 +335,7 @@ class CopilotWindow:
 
     def _set_busy(self, busy: bool):
         self.busy = busy
-        for w in (self.entry, self.ask_button, self.new_button, *self.quick_buttons):
+        for w in (self.entry, self.ask_button, self.new_button):
             _enable(w, not busy)
         if busy:
             self.started = time.monotonic()
@@ -343,6 +412,8 @@ class CopilotWindow:
         self._write([(INTRO, ("intro",))])
         self.answered = self.all_passed = 0
         self.show_quality(None)
+        self.selected_unit = None
+        self.build_sidebar()                     # data.py reloads if model.py was re-run
 
 
 def _enable(widget, on: bool):
