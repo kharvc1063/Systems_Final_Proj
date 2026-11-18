@@ -123,6 +123,7 @@ class StudioGUI:
         right_top = tk.Frame(top)
         right_top.pack(side=tk.RIGHT)
         ttk.Button(right_top, text="❔ How to Use", command=self.show_instructions).pack(side=tk.LEFT, padx=(0, 15))
+        ttk.Button(right_top, text="💬 Field Copilot", command=self.open_copilot).pack(side=tk.LEFT, padx=(0, 15))
         tk.Label(right_top, text="Print Interval:").pack(side=tk.LEFT)
         self.print_interval_entry = tk.Entry(right_top, width=5)
         self.print_interval_entry.insert(0, "10")
@@ -1067,6 +1068,10 @@ class StudioGUI:
             os.startfile(self.file_path)
         except Exception as e:
             messagebox.showerror("Error", f"Failed to open the Excel file: {e}")
+
+    def open_copilot(self):
+        from copilot.ui_tk import open_copilot      # imported on click, so the Studio starts as before
+        open_copilot(self.root)
 
     # =====================================================================
     def show_instructions(self):
