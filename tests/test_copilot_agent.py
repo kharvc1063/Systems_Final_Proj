@@ -255,3 +255,41 @@ def test_tokens_summed_over_requests():
 def test_tokens_none_when_model_reports_none():
     s, _ = session(Reply("Hello.", []))
     assert s.ask("hi").tokens is None
+
+
+# ------------------------------------------------------------- progress callback
+def _b_replies():
+    return (Reply("", [call("assess_unit", {"unit": "B"}, "c1")]),
+            Reply(f"Unit B's mean deviation is {B_SUMMARY['mean_deviation_pp']} pp.", []))
+
+
+def test_on_step_reports_each_step():
+    s, _ = session(*_b_replies())
+    steps = []
+    s.ask("How is unit B doing?", on_step=steps.append)
+    assert steps[0] == "Asking Gemini..." and "Calling assess_unit(B)..." in steps
+    assert steps[-1].startswith("Checked ") and "number" in steps[-1]
+
+
+def test_on_step_changes_nothing():
+    s1, fake1 = session(*_b_replies())
+    s2, fake2 = session(*_b_replies())
+    a1 = s1.ask("How is unit B doing?")
+    a2 = s2.ask("How is unit B doing?", on_step=lambda t: None)
+    assert (a1.text, a1.tool_calls, a1.guard, a1.rewritten) == (a2.text, a2.tool_calls, a2.guard, a2.rewritten)
+    assert fake1.sent == fake2.sent
+
+
+def test_failing_on_step_is_ignored():
+    def boom(text):
+        raise RuntimeError("display broke")
+    s, _ = session(*_b_replies())
+    a = s.ask("How is unit B doing?", on_step=boom)
+    assert a.error is None and a.guard["ok"]
+
+
+def test_step_call_text():
+    assert agent.step_call("assess_unit", {"unit": "B"}) == "assess_unit(B)"
+    assert agent.step_call("get_deviations", {"unit": "B", "start": "2020-10-01"}) == \
+        "get_deviations(B, start=2020-10-01)"
+    assert agent.step_call("list_units", {}) == "list_units()"

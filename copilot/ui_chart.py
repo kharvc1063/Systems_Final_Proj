@@ -77,7 +77,7 @@ class ChartPane(tk.Frame):
     """A white card holding the chart, or a message (pick a unit, no baseline, no matplotlib)."""
 
     def __init__(self, parent):
-        super().__init__(parent, bg=th.CARD, highlightthickness=1, highlightbackground=th.BORDER)
+        super().__init__(parent, bg=th.CARD, highlightthickness=1, highlightbackground=th.BORDER, highlightcolor=th.BORDER)
         self.title = tk.Label(self, text="Efficiency over the test period", font=th.BODY_BOLD, bg=th.CARD,
                               fg=th.TEXT, anchor="w")
         self.title.pack(fill=tk.X, padx=th.M, pady=(th.S + 2, 0))

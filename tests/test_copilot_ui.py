@@ -138,7 +138,7 @@ def test_ask_shows_answer_and_meta(root):
     assert "You: How is unit B doing?" in t and "B is inconclusive." in t
     assert "check: passed, 7 numbers, 2 dates" in t
     assert sessions[0].asked == ["How is unit B doing?"]
-    assert w.ask_button.instate(["!disabled"])
+    assert w.ask_button.cget("state") == "normal"
 
 
 def test_inputs_disabled_while_thinking(root):
@@ -146,7 +146,7 @@ def test_inputs_disabled_while_thinking(root):
     w, sessions = open_window(root, gate=gate)
     w.ask("q1")
     root.update()
-    assert w.busy and w.ask_button.instate(["disabled"]) and w.entry.instate(["disabled"])
+    assert w.busy and w.ask_button.cget("state") == "disabled" and w.entry.instate(["disabled"])
     w.ask("q2")                                       # ignored while busy
     gate.set()
     pump(root, lambda: not w.busy)
@@ -158,9 +158,62 @@ def test_status_shows_elapsed_time(root):
     w, _ = open_window(root, gate=gate)
     w.ask("q")
     pump(root, lambda: w.status.cget("text").startswith("Thinking"))
+    assert w.progress.running and w.progress.winfo_manager() == "pack"
     gate.set()
     pump(root, lambda: not w.busy)
-    assert w.status.cget("text") == "Ready"
+    assert w.status.cget("text").startswith("Done in ")
+    assert not w.progress.running and w.progress.winfo_manager() == ""      # bar only while answering
+
+
+# ------------------------------------------------------------------ live steps and input
+class SteppingSession(FakeSession):
+    """Reports progress like agent.Session, then waits for the gate."""
+    def ask(self, question, on_step=None):
+        on_step("Calling assess_unit(B)...")
+        self.gate.wait(5)
+        on_step("Checked 7 numbers and 2 dates")
+        return answer(question=question, text="B is inconclusive.", latency_s=15.84)
+
+
+def test_live_steps_then_done(root):
+    gate = threading.Event()
+    w = ui_tk.open_copilot(root, session_factory=lambda: SteppingSession(gate=gate))
+    w.win.withdraw()
+    w.ask("How is unit B doing?")
+    pump(root, lambda: w.status.cget("text").startswith("Calling assess_unit(B)..."))
+    gate.set()
+    pump(root, lambda: not w.busy)
+    assert w.status.cget("text") == "Done in 15.8 s"
+
+
+def test_done_line_and_on_step_detection():
+    assert ui_tk.done_line(answer(latency_s=15.84), 99) == "Done in 15.8 s"
+    assert ui_tk.done_line(answer(error="x", latency_s=None), 3.14) == "Failed after 3.1 s"
+    assert ui_tk.takes_on_step(SteppingSession()) and not ui_tk.takes_on_step(FakeSession())
+    from copilot import agent as agent_module
+    assert ui_tk.takes_on_step(agent_module.Session(conversation=object()))
+
+
+def test_placeholder_shows_only_when_empty(root):
+    w, _ = open_window(root)
+    root.update()
+    assert w.placeholder.winfo_manager() == "place" and w.entry.get() == ""
+    w.entry.insert(0, "How is unit A doing?")
+    w._update_placeholder()
+    assert w.placeholder.winfo_manager() == ""
+    w.entry.delete(0, "end")
+    w._update_placeholder()
+    assert w.placeholder.winfo_manager() == "place"
+
+
+def test_enter_submits(root):
+    # a withdrawn test window never gets keyboard focus, so check the binding, then use it
+    w, sessions = open_window(root)
+    assert w.entry.bind("<Return>")
+    w.entry.insert(0, "How is unit C doing?")
+    w.ask_button.invoke()                           # the same call the Return binding makes
+    pump(root, lambda: not w.busy and sessions[0].asked)
+    assert sessions[0].asked == ["How is unit C doing?"] and w.entry.get() == ""
 
 
 def test_sidebar_row_asks_the_unit_question(root):

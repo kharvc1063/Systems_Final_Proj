@@ -21,6 +21,7 @@ answer as badges, with the conversation's pass count on top and latency, tools a
 The worker thread also appends each answer to results/copilot_online_log.jsonl (checks.append_log), so the UI never waits on the disk.
 """
 import gc
+import inspect
 import json
 import queue
 import threading
@@ -44,6 +45,7 @@ SIDEBAR_MIN_WIDTH = 230
 DOT = 12                              # sidebar status dot, px
 HEADER_TITLE = "Field Copilot"
 HEADER_NOTE = "Efficiency of field units A to E · Baseline: model.py predictions · Test period from 1 Jul 2020"
+PLACEHOLDER = "Ask about units A to E, for example: Why might unit B be below expectation?"
 INTRO = ("Ask about the efficiency of units A to E, or pick a unit on the left. Answers take 10 to 30 "
          "seconds. Every number is checked against the tool results.\n\n")
 
@@ -114,6 +116,7 @@ class CopilotWindow:
         self.session_factory = session_factory
         self.session = session_factory()
         self.results: queue.Queue = queue.Queue()
+        self.steps: queue.Queue = queue.Queue()  # progress text from the worker's on_step
         self.busy = False
         self.started = 0.0
         self.answered = self.all_passed = 0      # this conversation, for the quality panel
@@ -153,24 +156,31 @@ class CopilotWindow:
         # short window shrinks the transcript instead of pushing the input bar out of sight
         status = tk.Frame(self.win, bg=th.BG)
         status.pack(side=tk.BOTTOM, fill=tk.X, padx=th.M, pady=(0, th.S))
-        self.progress = ttk.Progressbar(status, mode="determinate", length=160, value=0)
-        self.progress.pack(side=tk.LEFT)
+        self.status_bar = status
+        self.progress = th.BusyBar(status)       # packed only while answering (_set_busy)
         self.status = tk.Label(status, text="Ready", font=th.SECONDARY, bg=th.BG, fg=th.MUTED)
-        self.status.pack(side=tk.LEFT, padx=th.S)
+        self.status.pack(side=tk.LEFT)
+        self.current_step = ""
         bottom = tk.Frame(self.win, bg=th.BG)
         bottom.pack(side=tk.BOTTOM, fill=tk.X, padx=th.M, pady=(th.XS, th.S))
+        self.ask_button = th.accent_button(bottom, "Ask", lambda: self.ask(self.entry.get()))
+        self.ask_button.pack(side=tk.RIGHT, padx=(th.S, 0))
         self.entry = ttk.Entry(bottom, font=th.BODY, style="Copilot.TEntry")
-        self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=2)
         self.entry.bind("<Return>", lambda e: self.ask(self.entry.get()))
-        self.ask_button = ttk.Button(bottom, text="Ask", style=BUTTON, command=lambda: self.ask(self.entry.get()))
-        self.ask_button.pack(side=tk.LEFT, padx=(6, 0))
+        # placeholder: a grey label over the empty entry (entry.get() never sees it)
+        self.placeholder = tk.Label(self.entry, text=PLACEHOLDER, font=th.BODY, fg=th.NONE, bg="white",
+                                    cursor="xterm")
+        self.placeholder.bind("<Button-1>", lambda e: self.entry.focus_set())
+        self.entry.bind("<KeyRelease>", lambda e: self._update_placeholder(), add="+")
+        self._update_placeholder()
 
         body = tk.Frame(self.win, bg=th.BG)
         body.pack(fill=tk.BOTH, expand=True, padx=th.M, pady=(th.M, th.XS))
         # packed first on the left, so it stays the leftmost column
         self.sidebar_px = sidebar_width(self.win)
         self.sidebar = tk.Frame(body, width=self.sidebar_px, bg=th.CARD, highlightthickness=1,
-                                highlightbackground=th.BORDER)
+                                highlightbackground=th.BORDER, highlightcolor=th.BORDER)
         self.sidebar.pack(side=tk.LEFT, fill=tk.Y, padx=(0, th.S))
         self.sidebar.pack_propagate(False)
         self.selected_unit: str | None = None
@@ -178,7 +188,7 @@ class CopilotWindow:
         # packed first on the right, so it stays the rightmost column
         self.panel_px = panel_width(self.win)
         self.quality = tk.Frame(body, width=self.panel_px, bg=th.CARD, highlightthickness=1,
-                                highlightbackground=th.BORDER)
+                                highlightbackground=th.BORDER, highlightcolor=th.BORDER)
         self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0))
         self.quality.pack_propagate(False)       # keep the fixed width whatever the labels hold
         # middle column: the chart of the selected unit above the transcript
@@ -300,9 +310,6 @@ class CopilotWindow:
         self.footer_label = tk.Label(footer, text=footer_text(answer), font=th.SECONDARY, bg=th.CARD,
                                      fg=th.MUTED, anchor="w", justify="left", wraplength=self.panel_px - 2 * th.M)
         self.footer_label.pack(fill=tk.X)
-        tk.Label(footer, text="n/a: the check does not apply to this answer", font=th.SECONDARY, bg=th.CARD,
-                 fg=th.NONE, anchor="w", justify="left",
-                 wraplength=self.panel_px - 2 * th.M).pack(fill=tk.X, pady=(th.XS, 0))
 
     def toggle_quality(self):
         if self.quality.winfo_manager():
@@ -353,20 +360,29 @@ class CopilotWindow:
     def transcript(self) -> str:
         return "\n".join(self._plain)
 
-    def _set_busy(self, busy: bool):
+    def _update_placeholder(self):
+        if self.entry.get() or self.busy:        # hidden over a disabled entry too
+            self.placeholder.place_forget()
+        else:
+            self.placeholder.place(x=th.S, rely=0.5, anchor="w")
+
+    def _set_busy(self, busy: bool, done_text: str = "Ready"):
         self.busy = busy
         for w in (self.entry, self.ask_button, self.new_button):
             _enable(w, not busy)
+        self.ask_button.configure(bg=th.NONE if busy else th.ACCENT)   # a tk.Button keeps its colour
         if busy:
+            self.win.focus_set()                 # park focus: the disabled entry would pass it on
             self.started = time.monotonic()
-            self.progress.configure(mode="indeterminate")
-            self.progress.start(12)
+            self.current_step = "Thinking..."
+            self.progress.pack(side=tk.LEFT, padx=(0, th.S), before=self.status)
+            self.progress.start()
         else:
             self.progress.stop()
-            # an indeterminate bar always draws its block; an empty determinate bar draws nothing
-            self.progress.configure(mode="determinate", value=0)
-            self.status.configure(text="Ready")
+            self.progress.pack_forget()
+            self.status.configure(text=done_text)
             self.entry.focus_set()
+        self._update_placeholder()
 
     # ------------------------------------------------------------ actions
     def ask(self, question: str):
@@ -374,6 +390,7 @@ class CopilotWindow:
         if self.busy or not question:
             return
         self.entry.delete(0, "end")
+        self._update_placeholder()
         self._add_card(ui_cards.QuestionBubble(self.text, question), f"You: {question}")
         self._set_busy(True)
         session = self.session
@@ -381,9 +398,14 @@ class CopilotWindow:
         threading.Thread(target=self._worker, args=(session, question), daemon=True).start()
 
     def _worker(self, session, question: str):
-        """Runs on the worker thread: no widget calls here, only the queue."""
+        """Runs on the worker thread: no widget calls here, only the queues."""
+        def on_step(text):
+            self.steps.put((session, text))
         try:
-            answer = session.ask(question)
+            if takes_on_step(session):
+                answer = session.ask(question, on_step=on_step)
+            else:
+                answer = session.ask(question)
         except Exception as e:                      # Session.ask catches its own errors; belt and braces
             answer = agent.Answer(question=question, error=f"{type(e).__name__}: {e}")
         try:
@@ -398,16 +420,23 @@ class CopilotWindow:
             return
         try:
             while True:
+                session, text = self.steps.get_nowait()
+                if session is self.session:
+                    self.current_step = text
+        except queue.Empty:
+            pass
+        try:
+            while True:
                 session, answer = self.results.get_nowait()
                 gc.enable()                      # the worker is done: collect here, on the Tk thread
                 gc.collect()
                 if session is self.session:         # drop answers from a conversation that was reset
                     self._show(answer)
-                    self._set_busy(False)
+                    self._set_busy(False, done_line(answer, time.monotonic() - self.started))
         except queue.Empty:
             pass
         if self.busy:
-            self.status.configure(text=f"Thinking... {time.monotonic() - self.started:.0f} s")
+            self.status.configure(text=f"{self.current_step}  {time.monotonic() - self.started:.0f} s")
         self.win.after(POLL_MS, self._poll)
 
     def _show(self, answer: agent.Answer):
@@ -434,6 +463,20 @@ class CopilotWindow:
         self.selected_unit = None
         self.build_sidebar()                     # data.py reloads if model.py was re-run
         self.chart.reset()
+
+
+def takes_on_step(session) -> bool:
+    """agent.Session.ask accepts on_step; test fakes and older sessions may not."""
+    try:
+        return "on_step" in inspect.signature(session.ask).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def done_line(answer: agent.Answer, elapsed: float) -> str:
+    """The status line after an answer: 'Done in 15.8 s' or 'Failed after 3.1 s'."""
+    seconds = answer.latency_s if answer.latency_s is not None else elapsed
+    return f"Failed after {seconds:.1f} s" if answer.error else f"Done in {seconds:.1f} s"
 
 
 def _enable(widget, on: bool):

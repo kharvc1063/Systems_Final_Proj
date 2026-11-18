@@ -221,7 +221,7 @@ class AnswerCard(Strutted):
     def __init__(self, parent, model: CardModel):
         super().__init__(parent, bg=th.BG)
         self.model = model
-        self.box = tk.Frame(self, bg=th.CARD, highlightthickness=1, highlightbackground=th.BORDER)
+        self.box = tk.Frame(self, bg=th.CARD, highlightthickness=1, highlightbackground=th.BORDER, highlightcolor=th.BORDER)
         self.box.pack(fill=tk.X, pady=(th.XS, th.S))
         inner = tk.Frame(self.box, bg=th.CARD)
         inner.pack(fill=tk.X, padx=th.CARD_PAD, pady=th.CARD_PAD)
@@ -257,7 +257,7 @@ class AnswerCard(Strutted):
             self.tile_min = max(max(th.measure(self, th.VERDICT, v), th.measure(self, th.SECONDARY, n))
                                 for n, v, _ in model.tiles) + 2 * (th.S + 4) + 2
             for name, value, note in model.tiles:
-                tile = tk.Frame(row, bg=TILE_BG, highlightthickness=1, highlightbackground=th.BORDER)
+                tile = tk.Frame(row, bg=TILE_BG, highlightthickness=1, highlightbackground=th.BORDER, highlightcolor=th.BORDER)
                 tk.Label(tile, text=name, font=th.SECONDARY, bg=TILE_BG, fg=th.MUTED,
                          anchor="w").pack(fill=tk.X, padx=th.S + 4, pady=(th.S + 2, 0))
                 tk.Label(tile, text=value, font=th.VERDICT, bg=TILE_BG, fg=th.TEXT,
