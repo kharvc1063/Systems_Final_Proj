@@ -1,0 +1,293 @@
+"""The Field Copilot window (Tkinter), opened from Regression Studio or on its own.
+
+    uv run --locked --with google-genai==3.4.0 python -m copilot ui
+
+Session.ask() takes 10 to 30 seconds, so it runs on a worker thread. The worker puts the answer
+on a queue and the window checks the queue every 100 ms with after(), the same pattern
+Regression_Studio.py uses for training. Only the main thread touches the widgets: Tk is not
+thread-safe, like a C GUI loop that must not be called from an interrupt handler.
+
+Formatting and the summary line under each answer are plain functions (markdown_segments,
+meta_line), so they are tested without a window.
+"""
+import json
+import queue
+import re
+import threading
+import time
+import tkinter as tk
+from tkinter import ttk
+
+from copilot import agent
+
+PRIMARY = "#8A00E5"                  # Regression Studio's accent colour
+MUTED, AMBER, RED = "#6b6b6b", "#9a5b00", "#c62828"
+FONT = ("Segoe UI", 10)
+BUTTON = "Copilot.TButton"
+POLL_MS = 100
+QUICK = {u: f"How is unit {u} doing?" for u in "ABCDE"}
+HEADER_NOTE = ("Efficiency of field units A to E · frozen model.py predictions, test period from "
+               "1 July 2020 · not the fits made in this Studio")
+INTRO = ("Ask about the efficiency of units A to E, or use a quick button. Answers take 10 to 30 "
+         "seconds. Every number is checked against the tool results.\n\n")
+
+
+# ---------------------------------------------------------------------------
+# formatting, no widgets
+# ---------------------------------------------------------------------------
+def _inline(text: str, base: tuple[str, ...]) -> list[tuple[str, tuple[str, ...]]]:
+    """**bold** and `code` inside one line."""
+    out = []
+    for piece in re.split(r"(\*\*.+?\*\*|`[^`]+`)", text):
+        if not piece:
+            continue
+        if piece.startswith("**") and piece.endswith("**") and len(piece) > 4:
+            out.append((piece[2:-2], base + ("bold",)))
+        elif piece.startswith("`") and piece.endswith("`") and len(piece) > 2:
+            out.append((piece[1:-1], base + ("code",)))
+        else:
+            out.append((piece, base))
+    return out
+
+
+def markdown_segments(text: str) -> list[tuple[str, tuple[str, ...]]]:
+    """The bit of Markdown Gemini writes, as (text, tags) for a Tk Text widget:
+    headings, bullets, **bold**, `code`. Horizontal rules are dropped."""
+    out = []
+    for line in text.splitlines():
+        if re.fullmatch(r"\s*(-{3,}|\*{3,}|_{3,})\s*", line):
+            continue
+        heading = re.match(r"\s*#{1,6}\s+(.*)", line)
+        bullet = re.match(r"(\s*)[-*]\s+(.*)", line)
+        if heading:
+            out += _inline(heading.group(1).replace("**", ""), ("heading",))
+        elif bullet:
+            indent = "    " if len(bullet.group(1)) >= 2 else ""
+            out.append((f"{indent}  • ", ("bullet",)))
+            out += _inline(bullet.group(2), ("bullet",))
+        else:
+            out += _inline(line, ())
+        out.append(("\n", ()))
+    return out
+
+
+def _call_text(call: dict) -> str:
+    args = call["args"]
+    shown = [str(args["unit"])] if "unit" in args else []
+    shown += [f"{k}={v}" for k, v in args.items() if k != "unit"]
+    status = "ok" if call["ok"] else call["error"]
+    return f"{call['name']}({', '.join(shown)}) {status}"
+
+
+def meta_line(answer: agent.Answer) -> str:
+    """The small grey line under an answer: tools, number check, sources."""
+    parts = []
+    if answer.tool_calls:
+        parts.append("tools: " + "; ".join(_call_text(c) for c in answer.tool_calls))
+    if answer.guard:
+        g = answer.guard
+        check = f"check: {'passed' if g['ok'] else 'FAILED'}, {g['numbers_checked']} numbers, " \
+                f"{g.get('dates_checked', 0)} dates"
+        if answer.rewritten:
+            check += ", rewritten once"
+        parts.append(check)
+    src = answer.sources
+    if src["files"] or src["rules"]:
+        where = " (from earlier in this conversation)" if answer.sources_from_earlier else ""
+        parts.append(f"sources{where}: {', '.join(src['files'])}"
+                     + (f" · rules {', '.join(src['rules'])}" if src["rules"] else ""))
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# the window
+# ---------------------------------------------------------------------------
+class CopilotWindow:
+    def __init__(self, root: tk.Misc, session_factory=agent.Session):
+        self.session_factory = session_factory
+        self.session = session_factory()
+        self.results: queue.Queue = queue.Queue()
+        self.busy = False
+        self.started = 0.0
+
+        self.win = tk.Toplevel(root)
+        self.win.title("Field Copilot")
+        self.win.geometry("980x760")
+        self._build()
+        self.win.after(POLL_MS, self._poll)
+
+    def _build(self):
+        # our own button style: the Studio sets a global TButton font, which would otherwise
+        # resize these buttons (and changing TButton here would resize the Studio's)
+        ttk.Style(self.win).configure(BUTTON, font=FONT, padding=(8, 2))
+        head = tk.Frame(self.win, bg=PRIMARY)
+        head.pack(fill=tk.X)
+        tk.Label(head, text="💬  Field Copilot", font=("Segoe UI", 16, "bold"), bg=PRIMARY,
+                 fg="white").pack(anchor="w", padx=18, pady=(10, 0))
+        note = tk.Label(head, text=HEADER_NOTE, font=("Segoe UI", 9), bg=PRIMARY, fg="white",
+                        justify="left", anchor="w")
+        note.pack(fill=tk.X, padx=18, pady=(0, 10))
+        # wrap to the window width instead of clipping when the window is narrow
+        head.bind("<Configure>", lambda e: note.configure(wraplength=max(e.width - 40, 200)))
+
+        bar = tk.Frame(self.win)
+        bar.pack(fill=tk.X, padx=12, pady=(8, 4))
+        tk.Label(bar, text="Quick:").pack(side=tk.LEFT)
+        self.quick_buttons = []
+        for unit, question in QUICK.items():
+            b = ttk.Button(bar, text=f"Unit {unit}", style=BUTTON, width=7, command=lambda q=question: self.ask(q))
+            b.pack(side=tk.LEFT, padx=2)
+            self.quick_buttons.append(b)
+        self.new_button = ttk.Button(bar, text="New conversation", style=BUTTON, command=self.new_conversation)
+        self.new_button.pack(side=tk.RIGHT)
+
+        # the status line and the input bar are packed before the transcript, at the bottom, so a
+        # short window shrinks the transcript instead of pushing the input bar out of sight
+        status = tk.Frame(self.win)
+        status.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(0, 8))
+        self.progress = ttk.Progressbar(status, mode="determinate", length=160, value=0)
+        self.progress.pack(side=tk.LEFT)
+        self.status = tk.Label(status, text="Ready", fg=MUTED)
+        self.status.pack(side=tk.LEFT, padx=8)
+        bottom = tk.Frame(self.win)
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(4, 6))
+        self.entry = ttk.Entry(bottom, font=("Segoe UI", 11))
+        self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.entry.bind("<Return>", lambda e: self.ask(self.entry.get()))
+        self.ask_button = ttk.Button(bottom, text="Ask", style=BUTTON, command=lambda: self.ask(self.entry.get()))
+        self.ask_button.pack(side=tk.LEFT, padx=(6, 0))
+
+        body = tk.Frame(self.win)
+        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
+        self.text = tk.Text(body, wrap="word", font=FONT, relief="flat", padx=12, pady=10,
+                            state="disabled", cursor="arrow")
+        scroll = ttk.Scrollbar(body, command=self.text.yview)
+        self.text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        t = self.text
+        t.tag_configure("you", font=("Segoe UI", 10, "bold"), foreground=PRIMARY, spacing1=10)
+        t.tag_configure("label", font=("Segoe UI", 10, "bold"), spacing1=6)
+        t.tag_configure("bold", font=("Segoe UI", 10, "bold"))
+        t.tag_configure("code", font=("Consolas", 10))
+        t.tag_configure("heading", font=("Segoe UI", 11, "bold"), spacing1=6)
+        t.tag_configure("bullet", lmargin2=28)
+        t.tag_configure("meta", font=("Segoe UI", 8), foreground=MUTED, spacing3=8)
+        t.tag_configure("warning", foreground=AMBER, font=("Segoe UI", 10, "bold"))
+        t.tag_configure("error", foreground=RED, font=("Segoe UI", 10, "bold"))
+        t.tag_configure("intro", foreground=MUTED)
+
+        self._write([(INTRO, ("intro",))])
+        self.entry.focus_set()
+
+    # ------------------------------------------------------------ helpers
+    def _write(self, segments):
+        self.text.configure(state="normal")
+        for chunk, tags in segments:
+            self.text.insert("end", chunk, tags)
+        self.text.configure(state="disabled")
+        self.text.see("end")
+
+    def transcript(self) -> str:
+        return self.text.get("1.0", "end")
+
+    def _set_busy(self, busy: bool):
+        self.busy = busy
+        state = ["disabled"] if busy else ["!disabled"]
+        for w in (self.entry, self.ask_button, self.new_button, *self.quick_buttons):
+            w.state(state)
+        if busy:
+            self.started = time.monotonic()
+            self.progress.configure(mode="indeterminate")
+            self.progress.start(12)
+        else:
+            self.progress.stop()
+            # an indeterminate bar always draws its block; an empty determinate bar draws nothing
+            self.progress.configure(mode="determinate", value=0)
+            self.status.configure(text="Ready")
+            self.entry.focus_set()
+
+    # ------------------------------------------------------------ actions
+    def ask(self, question: str):
+        question = question.strip()
+        if self.busy or not question:
+            return
+        self.entry.delete(0, "end")
+        self._write([("You: ", ("you",)), (question + "\n", ("you",))])
+        self._set_busy(True)
+        session = self.session
+        threading.Thread(target=self._worker, args=(session, question), daemon=True).start()
+
+    def _worker(self, session, question: str):
+        """Runs on the worker thread: no widget calls here, only the queue."""
+        try:
+            answer = session.ask(question)
+        except Exception as e:                      # Session.ask catches its own errors; belt and braces
+            answer = agent.Answer(question=question, error=f"{type(e).__name__}: {e}")
+        self.results.put((session, answer))
+
+    def _poll(self):
+        if not self.win.winfo_exists():
+            return
+        try:
+            while True:
+                session, answer = self.results.get_nowait()
+                if session is self.session:         # drop answers from a conversation that was reset
+                    self._show(answer)
+                    self._set_busy(False)
+        except queue.Empty:
+            pass
+        if self.busy:
+            self.status.configure(text=f"Thinking... {time.monotonic() - self.started:.0f} s")
+        self.win.after(POLL_MS, self._poll)
+
+    def _show(self, answer: agent.Answer):
+        segs = [("Copilot:\n", ("label",))]
+        if answer.error:
+            segs.append((f"✖ {answer.error}\n", ("error",)))
+        else:
+            segs += markdown_segments(answer.text)
+            if answer.warning:
+                segs.append((f"⚠ {answer.warning}\n", ("warning",)))
+        meta = meta_line(answer)
+        if meta:
+            segs.append((meta + "\n", ("meta",)))
+        self._write(segs)
+
+    def new_conversation(self):
+        if self.busy:
+            return
+        self.session = self.session_factory()
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        self.text.configure(state="disabled")
+        self._write([(INTRO, ("intro",))])
+
+
+_windows: dict[int, CopilotWindow] = {}       # one copilot window per main window
+
+
+def open_copilot(root: tk.Misc, session_factory=agent.Session) -> CopilotWindow:
+    """Opens the copilot window, or brings the open one to the front."""
+    existing = _windows.get(id(root))
+    if existing is not None and existing.win.winfo_exists():
+        existing.win.deiconify()
+        existing.win.lift()
+        existing.entry.focus_set()
+        return existing
+    window = CopilotWindow(root, session_factory)
+    _windows[id(root)] = window
+    return window
+
+
+def main():
+    """The window on its own, without Regression Studio."""
+    root = tk.Tk()
+    root.withdraw()
+    window = open_copilot(root)
+    window.win.protocol("WM_DELETE_WINDOW", root.destroy)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

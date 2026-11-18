@@ -1,0 +1,206 @@
+"""Tests for copilot/ui_tk.py. Formatting without a window; the window with a hidden Tk root and a
+fake session, so nothing pops up and nothing goes over the network.
+
+    uv run --with pytest python -m pytest tests/ -v
+"""
+import threading
+import time
+import tkinter as tk
+
+import pytest
+
+from copilot import agent, ui_tk
+
+
+# ------------------------------------------------------------- formatting
+def test_markdown_bold_bullets_headings():
+    segs = ui_tk.markdown_segments("### Verdict\n**Inconclusive:** no conclusion.\n- Range: `a` to b\n---\nplain")
+    text = "".join(s for s, _ in segs)
+    assert "**" not in text and "`" not in text and "###" not in text and "---" not in text
+    assert ("Verdict", ("heading",)) in segs
+    assert ("Inconclusive:", ("bold",)) in segs
+    assert ("  • ", ("bullet",)) in segs and ("a", ("bullet", "code")) in segs
+    assert ("plain", ()) in segs
+
+
+def test_nested_bullet_is_indented():
+    segs = ui_tk.markdown_segments("- top\n  - nested")
+    assert ("      • ", ("bullet",)) in segs
+
+
+def test_numbers_survive_formatting():
+    segs = ui_tk.markdown_segments("- **Median deviation:** 1.918 pp (-0.6655 to 3.932)")
+    assert "1.918 pp (-0.6655 to 3.932)" in "".join(s for s, _ in segs)
+
+
+def answer(**kw):
+    base = dict(question="q", text="Answer.", guard={"ok": True, "numbers_checked": 7, "dates_checked": 2},
+                tool_calls=[{"name": "assess_unit", "args": {"unit": "B", "start": "2020-10-01"},
+                             "ok": True, "error": None}],
+                sources={"files": ["processed/predictions.parquet"], "rules": ["F6", "F7"], "timestamps": []})
+    base.update(kw)
+    return agent.Answer(**base)
+
+
+def test_meta_line():
+    m = ui_tk.meta_line(answer())
+    assert "assess_unit(B, start=2020-10-01) ok" in m
+    assert "check: passed, 7 numbers, 2 dates" in m
+    assert "processed/predictions.parquet · rules F6, F7" in m
+
+
+def test_meta_line_flags():
+    m = ui_tk.meta_line(answer(rewritten=True, sources_from_earlier=True, tool_calls=[]))
+    assert "rewritten once" in m and "from earlier in this conversation" in m and "tools:" not in m
+    err = [{"name": "assess_unit", "args": {"unit": "D"}, "ok": False, "error": "no_test_records"}]
+    assert "assess_unit(D) no_test_records" in ui_tk.meta_line(answer(tool_calls=err))
+
+
+# ----------------------------------------------------------------- window
+class FakeSession:
+    """Answers after an optional gate, and records the questions."""
+    def __init__(self, reply="B is inconclusive.", gate=None, error=None):
+        self.reply, self.gate, self.error, self.asked = reply, gate, error, []
+
+    def ask(self, question):
+        self.asked.append(question)
+        if self.gate:
+            self.gate.wait(5)
+        return answer(question=question, text=self.reply, error=self.error)
+
+
+@pytest.fixture
+def root():
+    # On this Windows setup Tcl now and then fails to read its own startup files (init.tcl,
+    # auto.tcl) although they exist; a retry gets past it. Skip only if Tk really cannot start.
+    for attempt in range(3):
+        try:
+            r = tk.Tk()
+            break
+        except tk.TclError as e:
+            error = e
+            time.sleep(0.2)
+    else:
+        pytest.skip(f"Tk could not start: {error}")
+    r.withdraw()
+    yield r
+    ui_tk._windows.clear()
+    r.destroy()
+
+
+def pump(root, until, timeout=5.0):
+    """Runs the Tk event loop until until() is true, like mainloop but with an exit."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        root.update()
+        if until():
+            return
+        time.sleep(0.01)
+    raise AssertionError("timed out waiting for the window")
+
+
+def open_window(root, **kw):
+    sessions = []
+
+    def factory():
+        s = FakeSession(**kw)
+        sessions.append(s)
+        return s
+    w = ui_tk.open_copilot(root, session_factory=factory)
+    w.win.withdraw()
+    return w, sessions
+
+
+def test_ask_shows_answer_and_meta(root):
+    w, sessions = open_window(root)
+    w.ask("How is unit B doing?")
+    pump(root, lambda: not w.busy)
+    t = w.transcript()
+    assert "You: How is unit B doing?" in t and "B is inconclusive." in t
+    assert "check: passed, 7 numbers, 2 dates" in t
+    assert sessions[0].asked == ["How is unit B doing?"]
+    assert w.ask_button.instate(["!disabled"])
+
+
+def test_inputs_disabled_while_thinking(root):
+    gate = threading.Event()
+    w, sessions = open_window(root, gate=gate)
+    w.ask("q1")
+    root.update()
+    assert w.busy and w.ask_button.instate(["disabled"]) and w.entry.instate(["disabled"])
+    w.ask("q2")                                       # ignored while busy
+    gate.set()
+    pump(root, lambda: not w.busy)
+    assert sessions[0].asked == ["q1"]
+
+
+def test_status_shows_elapsed_time(root):
+    gate = threading.Event()
+    w, _ = open_window(root, gate=gate)
+    w.ask("q")
+    pump(root, lambda: w.status.cget("text").startswith("Thinking"))
+    gate.set()
+    pump(root, lambda: not w.busy)
+    assert w.status.cget("text") == "Ready"
+
+
+def test_quick_button_asks_the_unit_question(root):
+    w, sessions = open_window(root)
+    w.quick_buttons[3].invoke()                       # Unit D
+    pump(root, lambda: not w.busy)
+    assert sessions[0].asked == ["How is unit D doing?"]
+
+
+def test_error_is_shown(root):
+    w, _ = open_window(root, error="Google refused the request (permission).")
+    w.ask("q")
+    pump(root, lambda: not w.busy)
+    assert "✖ Google refused the request" in w.transcript()
+    ranges = w.text.tag_ranges("error")
+    assert ranges and "Google refused" in w.text.get(ranges[0], ranges[1])
+
+
+def test_warning_is_shown(root):
+    class Warned(FakeSession):
+        def ask(self, q):
+            return answer(question=q, warning="Warning: unverified number(s) ...: 5.1")
+    w = ui_tk.open_copilot(root, session_factory=Warned)
+    w.win.withdraw()
+    w.ask("q")
+    pump(root, lambda: not w.busy)
+    assert "⚠ Warning: unverified" in w.transcript()
+
+
+def test_new_conversation_starts_fresh(root):
+    w, sessions = open_window(root)
+    w.ask("q")
+    pump(root, lambda: not w.busy)
+    w.new_conversation()
+    assert len(sessions) == 2 and w.session is sessions[1]
+    assert "You: q" not in w.transcript() and "Ask about" in w.transcript()
+
+
+def test_answer_from_a_reset_conversation_is_dropped(root):
+    gate = threading.Event()
+    w, sessions = open_window(root, gate=gate)
+    w.ask("old question")
+    w.busy = False                                    # force a reset while the worker still runs
+    w.new_conversation()
+    gate.set()
+    time.sleep(0.2)
+    for _ in range(20):
+        root.update()
+    assert "B is inconclusive." not in w.transcript()
+
+
+def test_window_opens_only_once(root):
+    w1, _ = open_window(root)
+    w2 = ui_tk.open_copilot(root)
+    assert w1 is w2
+
+
+def test_closed_window_can_be_reopened(root):
+    w1, _ = open_window(root)
+    w1.win.destroy()
+    w2, _ = open_window(root)
+    assert w2 is not w1 and w2.win.winfo_exists()

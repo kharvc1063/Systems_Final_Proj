@@ -12,6 +12,7 @@ cubic, joined to the fitted curve with matching head and slope.
 | `compressor_regression/greitzer.py` | Moore-Greitzer surge extension |
 | `compressor_regression/data.py` | Reads the team CSV files in `processed/` |
 | `compressor_regression/plots.py` | Compressor-map and Greitzer plots |
+| `copilot/` | The Field Copilot window and its tools (see below) |
 
 The app adds no files to the pipeline and changes none of its outputs.
 
@@ -27,14 +28,23 @@ gh release download data-v3 -R kharvc1063/Systems_Final_Proj -p "*.csv" -D proce
 
 ## Run it
 
-The app needs pandas, matplotlib and openpyxl, which are not in `uv.lock`. `--with` adds them for
-this run only and leaves the locked environment unchanged:
+The app needs pandas, matplotlib and openpyxl, and the Field Copilot button needs google-genai.
+None of them is in `uv.lock`. `--with` adds them for this run only and leaves the locked
+environment unchanged:
 
 ```bash
-uv run --locked --with pandas --with matplotlib --with openpyxl --with pywin32 python Regression_Studio.py
+uv run --locked --with pandas --with matplotlib --with openpyxl --with pywin32 --with google-genai==3.4.0 python Regression_Studio.py
 ```
 
 On macOS or Linux, leave out `--with pywin32`.
+
+## Field Copilot
+
+The **💬 Field Copilot** button opens an assistant that answers questions about the efficiency of
+field units A to E. Its numbers come from the frozen `model.py` predictions (trained before
+1 July 2020, tested from then), not from the fits made in this app. It needs a one-time Google
+Cloud login and a `.env` file: see `copilot/SETUP.md`. Without them the Studio works as before and
+the copilot window explains what is missing.
 
 ## Notes
 

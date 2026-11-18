@@ -10,6 +10,7 @@
     uv run --locked --with google-genai==3.4.0 python -m copilot check-auth   test the Gemini login
     uv run --locked --with google-genai==3.4.0 python -m copilot ask "How is unit B doing?" "Why?"
         asks each question in turn, in one conversation, so later ones can follow up
+    uv run --locked --with google-genai==3.4.0 python -m copilot ui      the copilot window on its own
 
 Plain values fill the parameters in order; name=value sets one by name.
 Exit code 0 when the tool returns ok, 1 when it returns an error.
@@ -89,6 +90,10 @@ def main(argv: list[str]) -> int:
         return check_auth()
     if argv[:1] == ["ask"]:
         return ask(argv[1:])
+    if argv[:1] == ["ui"]:
+        from copilot import ui_tk
+        ui_tk.main()
+        return 0
     if not argv:
         for d in registry.declarations():
             params = d["parameters"]

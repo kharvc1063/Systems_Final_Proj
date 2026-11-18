@@ -7,6 +7,8 @@ else in copilot/ (tools, policies, tests) runs without it. Run with:
 """
 from copilot.config import Settings
 
+SDK_PIN = "google-genai==3.4.0"      # every run command in the docs uses this; a test checks it
+
 
 class LLMError(Exception):
     """Gemini could not be reached. The message says what to do."""
