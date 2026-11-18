@@ -419,3 +419,31 @@ def test_tiles_wrap_to_two_columns_when_narrow(root):
     assert card.layout_tiles(card.tile_min * 2 + 20) == 2
     assert card.tiles[2][0].grid_info()["row"] == 1          # third tile starts the second row
     assert card.layout_tiles(card.tile_min - 10) == 1
+
+
+# ------------------------------------------------------------------ chart hook
+def test_selecting_a_unit_updates_the_chart(root):
+    from copilot import ui_chart
+    w, _ = open_window(root)
+    w.select_unit("D")
+    assert w.chart.unit == "D" and w.chart.message == ui_chart.NO_BASELINE
+    pump(root, lambda: not w.busy)
+    w.new_conversation()
+    assert w.chart.unit is None and w.chart.message == ui_chart.PICK_UNIT
+
+
+# ------------------------------------------------------------------ thread safety
+def test_no_tkinter_font_objects_in_the_ui():
+    """A tkinter.font.Font deletes its Tcl font when garbage-collected; on the worker thread that
+    aborts the process (0x80000003). The UI measures text with ui_theme.measure instead."""
+    import pathlib
+    for name in ("ui_tk.py", "ui_cards.py", "ui_chart.py", "ui_theme.py", "ui_format.py"):
+        src = (pathlib.Path(ui_tk.__file__).parent / name).read_text(encoding="utf-8")
+        code = "\n".join(line for line in src.splitlines() if not line.strip().startswith(('"', "#")))
+        assert "tkfont" not in code and "font.Font(" not in code, name
+
+
+def test_measure_without_font_objects(root):
+    from copilot import ui_theme as th
+    short, long = th.measure(root, th.BODY, "Unit A"), th.measure(root, th.BODY, "Unit A, a longer text")
+    assert 0 < short < long and th.linespace(root, th.BODY) > 0

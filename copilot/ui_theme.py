@@ -50,6 +50,18 @@ PANEL_WIDTH = 260
 BUTTON = "Copilot.TButton"
 
 
+def measure(widget: tk.Misc, font: tuple, text: str) -> int:
+    """Width of text in pixels. Uses the Tcl command directly instead of a tkinter.font.Font:
+    a Font object deletes its Tcl font when garbage-collected, and if that happens on the worker
+    thread, Tcl aborts the whole process (seen as Windows fatal exception 0x80000003)."""
+    return int(widget.tk.call("font", "measure", font, "-displayof", widget, text))
+
+
+def linespace(widget: tk.Misc, font: tuple) -> int:
+    """Line height of a font in pixels, without a Font object (see measure)."""
+    return int(widget.tk.call("font", "metrics", font, "-displayof", widget, "-linespace"))
+
+
 def enable_dpi_awareness() -> None:
     """Sharp text on scaled Windows displays. Must run before the first Tk root is created;
     does nothing on other systems or when Windows refuses."""

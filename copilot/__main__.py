@@ -10,7 +10,7 @@
     uv run --locked --with google-genai==3.4.0 python -m copilot check-auth   test the Gemini login
     uv run --locked --with google-genai==3.4.0 python -m copilot ask "How is unit B doing?" "Why?"
         asks each question in turn, in one conversation, so later ones can follow up
-    uv run --locked --with google-genai==3.4.0 python -m copilot ui      the copilot window on its own
+    uv run --locked --with google-genai==3.4.0 --with matplotlib python -m copilot ui   the window
     uv run --locked --with google-genai==3.4.0 python -m copilot eval --quick   offline eval, see eval_run.py
 
 Plain values fill the parameters in order; name=value sets one by name.

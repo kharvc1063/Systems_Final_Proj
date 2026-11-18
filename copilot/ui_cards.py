@@ -21,7 +21,6 @@ Text's width, and resize() updates the strut and every wrap length when the wind
 import re
 import tkinter as tk
 from dataclasses import dataclass, field
-from tkinter import font as tkfont
 
 from copilot import agent
 from copilot import ui_format as fmt
@@ -182,8 +181,8 @@ class Pill(tk.Canvas):
     """A rounded coloured label: the status chip."""
 
     def __init__(self, parent, text: str, colour: str, bg: str):
-        f = tkfont.Font(parent, font=th.SECONDARY_BOLD)
-        w, h = f.measure(text) + 2 * th.M - 4, f.metrics("linespace") + th.S
+        w = th.measure(parent, th.SECONDARY_BOLD, text) + 2 * th.M - 4
+        h = th.linespace(parent, th.SECONDARY_BOLD) + th.S
         super().__init__(parent, width=w, height=h, bg=bg, highlightthickness=0)
         r = h
         self.create_oval(0, 0, r, r, fill=colour, outline="")
@@ -254,9 +253,8 @@ class AnswerCard(Strutted):
             row.pack(fill=tk.X, pady=(th.S, th.XS))
             self.tile_row = row
             self.tile_columns = 0
-            value_font, name_font = tkfont.Font(self, font=th.VERDICT), tkfont.Font(self, font=th.SECONDARY)
             # the narrowest a tile may get: its value and its label on one line each
-            self.tile_min = max(max(value_font.measure(v), name_font.measure(n))
+            self.tile_min = max(max(th.measure(self, th.VERDICT, v), th.measure(self, th.SECONDARY, n))
                                 for n, v, _ in model.tiles) + 2 * (th.S + 4) + 2
             for name, value, note in model.tiles:
                 tile = tk.Frame(row, bg=TILE_BG, highlightthickness=1, highlightbackground=th.BORDER)

@@ -1,6 +1,6 @@
 """The Field Copilot window (Tkinter), opened from Regression Studio or on its own.
 
-    uv run --locked --with google-genai==3.4.0 python -m copilot ui
+    uv run --locked --with google-genai==3.4.0 --with matplotlib python -m copilot ui
 
 Session.ask() takes 10 to 30 seconds, so it runs on a worker thread. The worker puts the answer
 on a queue and the window checks the queue every 100 ms with after(), the same pattern
@@ -19,11 +19,10 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import font as tkfont
 from tkinter import ttk
 
 from copilot import agent, checks, registry
-from copilot import ui_cards
+from copilot import ui_cards, ui_chart
 from copilot.ui_cards import markdown_segments, meta_line  # noqa: F401  (used by tests and callers)
 from copilot import ui_format as fmt
 from copilot import ui_theme as th
@@ -62,9 +61,9 @@ def metric_lines(answer: agent.Answer) -> list[str]:
 def sidebar_width(win: tk.Misc) -> int:
     """Wide enough for "Unit A" and the longest status label on one line, measured with the real
     fonts, so it also fits at 125% or 150% Windows display scaling."""
-    name = tkfont.Font(win, font=th.BODY_BOLD).measure("Unit A")
+    name = th.measure(win, th.BODY_BOLD, "Unit A")
     chips = [chip for _, chip in fmt.CHIP.values()] + ["No baseline", "Failed"]
-    chip = max(tkfont.Font(win, font=th.SECONDARY_BOLD).measure(c) for c in chips)
+    chip = max(th.measure(win, th.SECONDARY_BOLD, c) for c in chips)
     return max(SIDEBAR_MIN_WIDTH, th.XS + DOT + 3 * th.S + 4 + name + th.M + chip + th.S + th.XS + 2)
 
 
@@ -148,11 +147,18 @@ class CopilotWindow:
                                 highlightbackground=th.BORDER)
         self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0))
         self.quality.pack_propagate(False)       # keep the fixed width whatever the labels hold
+        # middle column: the chart of the selected unit above the transcript
+        self.center = tk.Frame(body, bg=th.BG)
+        self.center.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.chart = ui_chart.ChartPane(self.center)
+        self.chart.pack(side=tk.TOP, fill=tk.X, pady=(0, th.S))
+        talk = tk.Frame(self.center, bg=th.BG)
+        talk.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         # the transcript: a Text that only holds embedded cards, so it does the scrolling
-        self.text = tk.Text(body, wrap="word", font=th.BODY, relief="flat", padx=th.XS, pady=0,
+        self.text = tk.Text(talk, wrap="word", font=th.BODY, relief="flat", padx=th.XS, pady=0,
                             state="disabled", cursor="arrow", bg=th.BG, fg=th.MUTED, borderwidth=0,
                             highlightthickness=0)
-        scroll = ttk.Scrollbar(body, command=self.text.yview)
+        scroll = ttk.Scrollbar(talk, command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self._scroll = scroll
@@ -214,7 +220,8 @@ class CopilotWindow:
         self.ask(QUICK[unit])
 
     def on_unit_selected(self, unit: str):
-        """Hook for the chart (step 6)."""
+        """Draws the selected unit's chart (deterministic data, no LLM)."""
+        self.chart.show_unit(unit)
 
     # ------------------------------------------------------------ quality panel
     def _panel_label(self, text, fg=th.TEXT, font=th.SECONDARY, pady=(0, 2)):
@@ -250,7 +257,7 @@ class CopilotWindow:
             self.quality.pack_forget()
             self.quality_button.configure(text="Show quality")
         else:
-            self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0), before=self._scroll)
+            self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0), before=self.center)
             self.quality_button.configure(text="Hide quality")
 
     # ------------------------------------------------------------ helpers
@@ -370,6 +377,7 @@ class CopilotWindow:
         self.show_quality(None)
         self.selected_unit = None
         self.build_sidebar()                     # data.py reloads if model.py was re-run
+        self.chart.reset()
 
 
 def _enable(widget, on: bool):

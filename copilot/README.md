@@ -14,15 +14,15 @@ One-time setup (Google login, `.env`): see [`SETUP.md`](SETUP.md). Then:
 
 | What | Command |
 |---|---|
-| The copilot window on its own | `uv run --locked --with google-genai==3.4.0 python -m copilot ui` |
+| The copilot window on its own | `uv run --locked --with google-genai==3.4.0 --with matplotlib python -m copilot ui` |
 | Inside Regression Studio | see [`REGRESSION_STUDIO.md`](../REGRESSION_STUDIO.md), button **💬 Field Copilot** |
 | Questions from the terminal | `uv run --locked --with google-genai==3.4.0 python -m copilot ask "How is unit B doing?" "Why?"` |
 | One tool by hand, no LLM | `uv run --locked python -m copilot unit_summary B` |
 | Check the Google login | `uv run --locked --with google-genai==3.4.0 python -m copilot check-auth` |
 | Offline evaluation | `uv run --locked --with google-genai==3.4.0 python -m copilot eval` (see [`EVAL.md`](EVAL.md)) |
-| Tests (no network) | `uv run --locked --with pytest python -m pytest tests/` |
+| Tests (no network) | `uv run --locked --with pytest --with matplotlib python -m pytest tests/` (without matplotlib the chart drawing test is skipped) |
 
-`google-genai` is not in `uv.lock`; `--with` adds it for one run and leaves the locked environment
+`google-genai` and `matplotlib` are not in `uv.lock`; `--with` adds them for one run and leaves the locked environment
 unchanged. Nothing outside `copilot/` was changed except a 5-line button hook in
 `Regression_Studio.py`.
 
