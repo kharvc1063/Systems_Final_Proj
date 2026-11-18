@@ -30,8 +30,8 @@ BUTTON = th.BUTTON
 SYMBOL = {checks.PASS: ("✔", th.GOOD), checks.FAIL: ("✖", th.FAIL), checks.NA: ("–", th.NONE)}
 POLL_MS = 100
 QUICK = {u: f"How is unit {u} doing?" for u in "ABCDE"}
-HEADER_NOTE = ("Efficiency of field units A to E · frozen model.py predictions, test period from "
-               "1 July 2020 · not the fits made in this Studio")
+HEADER_TITLE = "Field Copilot"
+HEADER_NOTE = "Efficiency of field units A to E · Baseline: model.py predictions · Test period from 1 Jul 2020"
 INTRO = ("Ask about the efficiency of units A to E, or use a quick button. Answers take 10 to 30 "
          "seconds. Every number is checked against the tool results.\n\n")
 
@@ -141,15 +141,24 @@ class CopilotWindow:
         # our own Copilot.* styles: the Studio sets a global TButton font, which would otherwise
         # resize these buttons (and changing TButton here would resize the Studio's)
         th.configure(self.win)
+        # slate header: title and subtitle on the left, conversation buttons on the right
         head = tk.Frame(self.win, bg=th.HEADER_BG)
         head.pack(fill=tk.X)
-        tk.Label(head, text="Field Copilot", font=th.TITLE, bg=th.HEADER_BG,
-                 fg=th.HEADER_FG).pack(anchor="w", padx=th.L, pady=(th.M, 0))
-        note = tk.Label(head, text=HEADER_NOTE, font=th.SECONDARY, bg=th.HEADER_BG, fg=th.HEADER_MUTED,
-                        justify="left", anchor="w")
-        note.pack(fill=tk.X, padx=th.L, pady=(0, th.M))
-        # wrap to the window width instead of clipping when the window is narrow
-        head.bind("<Configure>", lambda e: note.configure(wraplength=max(e.width - 2 * th.L, 200)))
+        buttons = tk.Frame(head, bg=th.HEADER_BG)
+        buttons.pack(side=tk.RIGHT, padx=th.L, pady=th.M)
+        self.new_button = th.header_button(buttons, "New conversation", self.new_conversation)
+        self.new_button.pack(side=tk.RIGHT)
+        self.quality_button = th.header_button(buttons, "Hide quality", self.toggle_quality)
+        self.quality_button.pack(side=tk.RIGHT, padx=(0, th.S))
+        titles = tk.Frame(head, bg=th.HEADER_BG)
+        titles.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(th.L, 0), pady=th.M)
+        tk.Label(titles, text=HEADER_TITLE, font=th.TITLE, bg=th.HEADER_BG, fg=th.HEADER_FG,
+                 anchor="w").pack(fill=tk.X)
+        self.header_note = tk.Label(titles, text=HEADER_NOTE, font=th.SECONDARY, bg=th.HEADER_BG,
+                                    fg=th.HEADER_MUTED, justify="left", anchor="w")
+        self.header_note.pack(fill=tk.X)
+        # wrap to the space left of the buttons instead of clipping when the window is narrow
+        titles.bind("<Configure>", lambda e: self.header_note.configure(wraplength=max(e.width - th.S, 200)))
 
         bar = tk.Frame(self.win, bg=th.BG)
         bar.pack(fill=tk.X, padx=th.M, pady=(th.S, th.XS))
@@ -159,10 +168,6 @@ class CopilotWindow:
             b = ttk.Button(bar, text=f"Unit {unit}", style=BUTTON, width=7, command=lambda q=question: self.ask(q))
             b.pack(side=tk.LEFT, padx=2)
             self.quick_buttons.append(b)
-        self.new_button = ttk.Button(bar, text="New conversation", style=BUTTON, command=self.new_conversation)
-        self.new_button.pack(side=tk.RIGHT)
-        self.quality_button = ttk.Button(bar, text="Hide quality", style=BUTTON, command=self.toggle_quality)
-        self.quality_button.pack(side=tk.RIGHT, padx=(0, 6))
 
         # the status line and the input bar are packed before the transcript, at the bottom, so a
         # short window shrinks the transcript instead of pushing the input bar out of sight
@@ -261,9 +266,8 @@ class CopilotWindow:
 
     def _set_busy(self, busy: bool):
         self.busy = busy
-        state = ["disabled"] if busy else ["!disabled"]
         for w in (self.entry, self.ask_button, self.new_button, *self.quick_buttons):
-            w.state(state)
+            _enable(w, not busy)
         if busy:
             self.started = time.monotonic()
             self.progress.configure(mode="indeterminate")
@@ -339,6 +343,14 @@ class CopilotWindow:
         self._write([(INTRO, ("intro",))])
         self.answered = self.all_passed = 0
         self.show_quality(None)
+
+
+def _enable(widget, on: bool):
+    """ttk widgets take state flags, classic tk widgets a state option."""
+    if isinstance(widget, ttk.Widget):
+        widget.state(["!disabled"] if on else ["disabled"])
+    else:
+        widget.configure(state="normal" if on else "disabled")
 
 
 _windows: dict[int, CopilotWindow] = {}       # one copilot window per main window

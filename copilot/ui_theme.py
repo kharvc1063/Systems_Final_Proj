@@ -12,6 +12,8 @@ from tkinter import ttk
 HEADER_BG = "#1F2937"      # slate band
 HEADER_FG = "#F9FAFB"
 HEADER_MUTED = "#D1D5DB"   # subtitle on the slate band
+HEADER_BUTTON = "#374151"  # buttons on the slate band
+HEADER_BUTTON_HOVER = "#4B5563"
 BG = "#F3F4F6"             # window background
 CARD = "#FFFFFF"
 BORDER = "#E5E7EB"
@@ -68,10 +70,10 @@ def configure(win: tk.Misc) -> ttk.Style:
 
 def header_button(parent: tk.Misc, text: str, command) -> tk.Button:
     """A flat button for the slate header (tk, because vista-themed ttk buttons ignore colours)."""
-    return tk.Button(parent, text=text, command=command, font=SECONDARY, fg=HEADER_FG, bg=HEADER_BG,
-                     activebackground="#374151", activeforeground=HEADER_FG, relief="flat",
-                     bd=0, padx=M - 4, pady=XS + 2, cursor="hand2", highlightthickness=1,
-                     highlightbackground="#4B5563")
+    return tk.Button(parent, text=text, command=command, font=SECONDARY, fg=HEADER_FG, bg=HEADER_BUTTON,
+                     activebackground=HEADER_BUTTON_HOVER, activeforeground=HEADER_FG,
+                     disabledforeground=MUTED, relief="flat", bd=0, padx=M - 4, pady=XS + 2,
+                     cursor="hand2", highlightthickness=0)
 
 
 def accent_button(parent: tk.Misc, text: str, command) -> tk.Button:

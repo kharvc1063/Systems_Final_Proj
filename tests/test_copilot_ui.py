@@ -263,3 +263,25 @@ def test_dpi_awareness_never_raises():
     from copilot import ui_theme as th
     th.enable_dpi_awareness()
     th.enable_dpi_awareness()                 # a second call is refused by Windows, silently
+
+
+# ------------------------------------------------------------------ header
+def test_header_text_and_buttons(root):
+    from copilot import ui_theme as th
+    w, _ = open_window(root)
+    assert w.header_note.cget("text") == ui_tk.HEADER_NOTE and "Studio" not in ui_tk.HEADER_NOTE
+    assert "Baseline: model.py predictions" in ui_tk.HEADER_NOTE
+    # both buttons live in the slate band now
+    for b in (w.new_button, w.quality_button):
+        assert b.master.cget("bg") == th.HEADER_BG
+
+
+def test_new_conversation_button_disabled_while_thinking(root):
+    gate = threading.Event()
+    w, _ = open_window(root, gate=gate)
+    w.ask("q1")
+    root.update()
+    assert w.new_button.cget("state") == "disabled"
+    gate.set()
+    pump(root, lambda: not w.busy)
+    assert w.new_button.cget("state") == "normal"
