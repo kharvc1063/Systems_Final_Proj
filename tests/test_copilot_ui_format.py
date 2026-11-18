@@ -46,15 +46,15 @@ def test_unit_b_card_matches_the_tool_result():
 
 def test_status_uses_the_existing_verdict_and_wording():
     s = f.status(B)
-    assert (s.tone, s.chip) == ("warn", "Inconclusive") and s.line == "Methods disagree · unconfirmed"
+    assert (s.tone, s.chip) == ("neutral", "Outside training range") and s.line == "In range: below expected, +1.9 pp"
     assert prompts.VERDICT_WORDING["inconclusive"] in s.reason.lower()
-    expected = {"A": "good", "B": "warn", "C": "good", "D": "none", "E": "warn"}
+    expected = {"A": "good", "B": "neutral", "C": "good", "D": "none", "E": "neutral"}
     assert {u: f.status(tools.assess_unit(u)).tone for u in "ABCDE"} == expected
 
 
 def test_refusal_and_failure():
     s = f.status(D)
-    assert (s.tone, s.chip, s.line) == ("none", "No baseline", "No test records")
+    assert (s.tone, s.chip, s.line) == ("none", "No test data", "No steady test records")
     assert s.reason == f.sentence(f.plain_dates(D["error"]["message"])) and f.tiles(D) == []
     bad = tools.assess_unit("F")
     assert f.status(bad).tone == "fail" and f.tiles(bad) == []
@@ -81,3 +81,26 @@ def test_plain_dates_and_sentence():
     assert f.sentence("unit D has none") == "Unit D has none" and f.sentence("") == ""
     assert f.status(D).reason.startswith("Unit D has no expected-efficiency values")
     assert "7 Jul 2019, 12:00" in f.status(D).reason and "2019-07-07" not in f.status(D).reason
+
+
+def test_in_range_line_and_sentence():
+    s = f.status(B)
+    ir = B["data"]["in_range"]
+    assert s.in_range == (f"On the {ir['n']} of {ir['n_window']} records inside the training range, all 8 methods "
+                          f"agree: {prompts.VERDICT_WORDING['below_expected']}, median {f.signed_pp(ir['median_deviation_pp'])}.")
+    e = f.status(tools.assess_unit("E"))
+    assert e.line == "In range: methods disagree" and "still disagree on the direction" in e.in_range
+    assert e.in_range.count("disagree") == 1
+    a = f.status(tools.assess_unit("A"))
+    assert a.in_range == "" and a.chip == "Better than expected"            # confirmed: unchanged
+
+
+def test_inconclusive_inside_the_range_is_no_consensus():
+    r = {"ok": True, "data": {"unit": "X", "verdict": "inconclusive", "unconfirmed": False,
+                              "thresholds": {"min_records": 10, "band_pp": 1.0}, "evidence": {"n": 40}}}
+    assert (f.status(r).tone, f.status(r).chip) == ("neutral", "No consensus")
+
+
+def test_every_chip_status_can_return_is_listed():
+    seen = {f.status(tools.assess_unit(u)).chip for u in "ABCDEF"}
+    assert seen <= set(f.ALL_CHIPS)

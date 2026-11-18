@@ -89,7 +89,7 @@ def sidebar_width(win: tk.Misc) -> int:
     """Wide enough for "Unit A" and the longest status label on one line, measured with the real
     fonts, so it also fits at 125% or 150% Windows display scaling."""
     name = th.measure(win, th.BODY_BOLD, "Unit A")
-    chips = [chip for _, chip in fmt.CHIP.values()] + ["No baseline", "Failed"]
+    chips = fmt.ALL_CHIPS
     chip = max(th.measure(win, th.SECONDARY_BOLD, c) for c in chips)
     return max(SIDEBAR_MIN_WIDTH, th.XS + DOT + 3 * th.S + 4 + name + th.M + chip + th.S + th.XS + 2)
 

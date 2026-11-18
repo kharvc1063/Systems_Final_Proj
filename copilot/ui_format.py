@@ -32,10 +32,12 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 CHIP = {
     "above_expected": ("good", "Better than expected"),
     "within_band": ("good", "No clear change"),
-    "inconclusive": ("warn", "Inconclusive"),
+    "inconclusive": ("neutral", "No consensus"),   # unconfirmed: "Outside training range" (status())
     "below_expected": ("warn", "Below expected"),
     "too_few_records": ("none", "Too few records"),
 }
+# every chip text status() can return: the sidebar width is measured from this list
+ALL_CHIPS = tuple(chip for _, chip in CHIP.values()) + ("Outside training range", "No test data", "Failed")
 SHORT_LINE = {
     "above_expected": "Running better than expected",
     "within_band": "Within the band",
@@ -99,11 +101,36 @@ def sentence(text: str) -> str:
 
 @dataclass(frozen=True)
 class Status:
-    tone: str          # good, warn, none (grey) or fail (red)
+    tone: str          # good, warn, neutral (slate blue), none (grey) or fail (red)
     chip: str          # text of the coloured pill
     line: str          # one short line for the sidebar
     reason: str        # one sentence for the answer card
     note: str = ""     # the unconfirmed flag, shown under the reason
+    in_range: str = "" # the in-range verdict as one sentence (unconfirmed windows only)
+
+
+IN_RANGE_SHORT = {
+    "above_expected": "better than expected",
+    "within_band": "no clear change",
+    "inconclusive": "methods disagree",
+    "below_expected": "below expected",
+    "too_few_records": "too few records",
+}
+
+
+def in_range_sentence(ir: dict, thresholds: dict, methods: int) -> str:
+    """'On the 79 of 174 records inside the training range, all 8 methods agree: running below its
+    training-period expectation (possible degradation), median +1.9 pp.' From assess_unit's in_range."""
+    wording = prompts.VERDICT_WORDING[ir["verdict"]].format(band=thresholds["band_pp"],
+                                                            min_records=thresholds["min_records"])
+    head = f"On the {ir['n']} of {ir['n_window']} records inside the training range"
+    if ir["verdict"] == "too_few_records" or "median_deviation_pp" not in ir:
+        return f"{head}: {wording}."
+    if ir["verdict"] == "inconclusive":
+        return (f"{head}, the methods still disagree on the direction "
+                f"({pp_range(ir['lowest_pp'], ir['highest_pp'])}), so no conclusion is possible.")
+    agree = f"all {methods} methods agree" if ir.get("same_sign") else "the methods agree on the median"
+    return f"{head}, {agree}: {wording}, median {signed_pp(ir['median_deviation_pp'])}."
 
 
 def status(result: dict) -> Status:
@@ -111,7 +138,8 @@ def status(result: dict) -> Status:
     if not result.get("ok"):
         err = result.get("error", {})
         if err.get("code") == "no_test_records":
-            return Status("none", "No baseline", "No test records", sentence(plain_dates(err.get("message", ""))))
+            return Status("none", "No test data", "No steady test records",
+                          sentence(plain_dates(err.get("message", ""))))
         return Status("fail", "Failed", "Not available", err.get("message", ""))
     d = result["data"]
     verdict = d["verdict"]
@@ -120,11 +148,21 @@ def status(result: dict) -> Status:
     wording = prompts.VERDICT_WORDING[verdict].format(band=th["band_pp"], min_records=th["min_records"])
     reason = wording[0].upper() + wording[1:] + "."
     line = SHORT_LINE[verdict]
-    note = ""
+    note = in_range = ""
     if d["unconfirmed"]:
         line += " · unconfirmed"
         note = "Unconfirmed: most records are outside the training range, where every method's error is larger."
-    return Status(tone, chip, line, reason, note)
+        if verdict == "inconclusive":
+            # the methods disagree because the unit runs where no model was trained: say so, neutrally
+            tone, chip = "neutral", "Outside training range"
+    ir = d.get("in_range")
+    if ir:
+        in_range = in_range_sentence(ir, th, len(d.get("ensemble", [])) or 8)
+        short = IN_RANGE_SHORT[ir["verdict"]]
+        if "median_deviation_pp" in ir and ir["verdict"] != "inconclusive":
+            short += f", {signed_pp(ir['median_deviation_pp'])}"
+        line = f"In range: {short}"
+    return Status(tone, chip, line, reason, note, in_range)
 
 
 def outside_note(result: dict) -> str:

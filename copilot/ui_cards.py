@@ -110,6 +110,7 @@ class CardModel:
     body: str = ""                              # the model's answer text
     warning: str | None = None                  # unverified numbers after the rewrite
     details: str = ""                           # "How this was computed"
+    in_range: str = ""                          # the verdict on the records inside the training range
 
 
 def _norm(text: str) -> str:
@@ -139,7 +140,7 @@ def card_model(answer: agent.Answer) -> CardModel:
         return CardModel("refusal", (st.tone, st.chip), f"Unit {unit}" if unit else None, st.reason,
                          body=body, warning=answer.warning, details=details)
     return CardModel("verdict", (st.tone, st.chip), fmt.unit_period(result), st.reason, st.note,
-                     fmt.tiles(result), answer.text, answer.warning, details)
+                     fmt.tiles(result), answer.text, answer.warning, details, in_range=st.in_range)
 
 
 def plain_text(model: CardModel) -> str:
@@ -153,6 +154,8 @@ def plain_text(model: CardModel) -> str:
         lines.append(("✖ " if model.kind == "error" else "") + model.reason)
     if model.note:
         lines.append(model.note)
+    if model.in_range:
+        lines.append(model.in_range)
     lines += [f"{label}: {value}" + (f" ({note})" if note else "") for label, value, note in model.tiles]
     if model.body:
         lines.append(model.body)
@@ -246,6 +249,21 @@ class AnswerCard(Strutted):
                   th.FAIL if model.kind == "error" else th.TEXT, pady=(0, th.XS))
         if model.note:
             label(model.note, th.SECONDARY, th.WARN)
+        if model.in_range:
+            # the confirmed part of an unconfirmed verdict, in a light box so it stands out
+            box = tk.Frame(inner, bg=th.ACCENT_LIGHT)
+            box.pack(fill=tk.X, pady=(th.S, th.XS))
+            tk.Label(box, text="Inside the training range", font=th.SECONDARY_BOLD, bg=th.ACCENT_LIGHT,
+                     fg=th.ACCENT, anchor="w").pack(fill=tk.X, padx=th.S + 4, pady=(th.S, 0))
+            lb = tk.Label(box, text=model.in_range, font=th.BODY_BOLD, bg=th.ACCENT_LIGHT, fg=th.TEXT,
+                          justify="left", anchor="w")
+            lb.pack(fill=tk.X, padx=th.S + 4)
+            tk.Label(box, text="This describes the unit at its usual operating conditions, not at the new ones.",
+                     font=th.SECONDARY, bg=th.ACCENT_LIGHT, fg=th.MUTED, justify="left",
+                     anchor="w").pack(fill=tk.X, padx=th.S + 4, pady=(0, th.S))
+            self.wrapped.append(lb)
+            self.wrapped.append(box.winfo_children()[-1])
+            self.in_range_box = box
 
         self.tiles: list[tuple[tk.Frame, tk.Label]] = []
         if model.tiles:

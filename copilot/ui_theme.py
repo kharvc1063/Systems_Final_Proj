@@ -24,9 +24,10 @@ ACCENT_HOVER = "#115E59"
 ACCENT_LIGHT = "#CCFBF1"   # the question bubble
 GOOD = "#15803D"           # better than expected, no clear change
 WARN = "#B45309"           # inconclusive, below expected
-NONE = "#9CA3AF"           # no baseline, n/a
+NONE = "#9CA3AF"           # no test data, n/a
+NEUTRAL = "#4B6584"        # slate blue: no direction can be claimed (not a fault of the unit)
 FAIL = "#B91C1C"           # failures only
-TONES = {"good": GOOD, "warn": WARN, "none": NONE, "fail": FAIL}
+TONES = {"good": GOOD, "warn": WARN, "neutral": NEUTRAL, "none": NONE, "fail": FAIL}
 
 # ------------------------------------------------------------------ fonts
 FAMILY = "Segoe UI"

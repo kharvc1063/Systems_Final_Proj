@@ -378,8 +378,8 @@ def test_sidebar_statuses_match_the_tool_output():
     assert list(st) == list("ABCDE")
     for u, s in st.items():
         assert s == ui_format.status(tools.assess_unit(u))
-    assert (st["B"].chip, st["B"].line) == ("Inconclusive", "Methods disagree · unconfirmed")
-    assert (st["D"].tone, st["D"].chip, st["D"].line) == ("none", "No baseline", "No test records")
+    assert (st["B"].chip, st["B"].line) == ("Outside training range", "In range: below expected, +1.9 pp")
+    assert (st["D"].tone, st["D"].chip, st["D"].line) == ("none", "No test data", "No steady test records")
 
 
 def test_sidebar_rows_click_and_highlight(root):
@@ -426,7 +426,8 @@ def d_answer(text=None):
 
 def test_card_model_verdict_comes_from_the_tool_result():
     m = ui_cards.card_model(b_answer())
-    assert m.kind == "verdict" and m.chip == ("warn", "Inconclusive")
+    assert m.kind == "verdict" and m.chip == ("neutral", "Outside training range")
+    assert m.in_range.startswith("On the 79 of 174 records inside the training range, all 8 methods agree")
     assert m.title == "Unit B · 6 Jul to 20 Nov 2020"
     assert m.reason == ui_format.status(B_RESULT).reason and m.note.startswith("Unconfirmed")
     assert m.tiles == ui_format.tiles(B_RESULT)
@@ -435,7 +436,7 @@ def test_card_model_verdict_comes_from_the_tool_result():
 
 def test_card_model_refusal_shows_the_reason_once():
     m = ui_cards.card_model(d_answer())
-    assert (m.kind, m.chip, m.title) == ("refusal", ("none", "No baseline"), "Unit D")
+    assert (m.kind, m.chip, m.title) == ("refusal", ("none", "No test data"), "Unit D")
     assert m.reason == ui_format.status(D_RESULT).reason and m.tiles == [] and m.body == ""
     other = ui_cards.card_model(d_answer("Unit D cannot be assessed. Ask about A, B, C or E."))
     assert other.body.startswith("Unit D cannot")       # different words: kept under the reason
@@ -463,7 +464,8 @@ def test_unit_b_card_tiles_match_the_tool_result(root):
     w = _show(root, b_answer())
     bubble, card = w.cards
     assert isinstance(bubble, ui_cards.QuestionBubble) and bubble.question == "How is unit B doing?"
-    assert card.chip.text == "Inconclusive" and len(card.tiles) == 4
+    assert card.chip.text == "Outside training range" and len(card.tiles) == 4
+    assert "79 of 174" in card.in_range_box.winfo_children()[1].cget("text")
     ev = B_RESULT["data"]["evidence"]
     shown = [[c.cget("text") for c in tile.winfo_children()] for tile, _ in card.tiles]
     assert shown[0] == ["Method range", ui_format.pp_range(ev["lowest_pp"], ev["highest_pp"]),
@@ -483,7 +485,7 @@ def test_details_closed_by_default_and_toggle(root):
 def test_unit_d_card_is_a_clean_refusal(root):
     w = _show(root, d_answer())
     card = w.cards[-1]
-    assert card.chip.text == "No baseline" and card.tiles == [] and card.body is None
+    assert card.chip.text == "No test data" and card.tiles == [] and card.body is None
     assert "no steady records in the test period" in w.transcript()
 
 
