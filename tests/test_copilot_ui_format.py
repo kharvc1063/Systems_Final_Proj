@@ -55,7 +55,7 @@ def test_status_uses_the_existing_verdict_and_wording():
 def test_refusal_and_failure():
     s = f.status(D)
     assert (s.tone, s.chip, s.line) == ("none", "No baseline", "No test records")
-    assert s.reason == D["error"]["message"] and f.tiles(D) == []
+    assert s.reason == f.sentence(f.plain_dates(D["error"]["message"])) and f.tiles(D) == []
     bad = tools.assess_unit("F")
     assert f.status(bad).tone == "fail" and f.tiles(bad) == []
 
@@ -73,3 +73,11 @@ def test_card_result_picks_the_window_verdict_or_refusal():
     assert f.card_result([summary, B, monthly]) is B
     assert f.card_result([D]) is D
     assert f.card_result([summary]) is None and f.card_result([]) is None
+
+
+def test_plain_dates_and_sentence():
+    assert f.plain_dates("last steady 2019-07-07 12:00:00, ends 2020-11-20 00:00:00 or 2020-10-02") == \
+        "last steady 7 Jul 2019, 12:00, ends 20 Nov 2020 or 2 Oct 2020"
+    assert f.sentence("unit D has none") == "Unit D has none" and f.sentence("") == ""
+    assert f.status(D).reason.startswith("Unit D has no expected-efficiency values")
+    assert "7 Jul 2019, 12:00" in f.status(D).reason and "2019-07-07" not in f.status(D).reason

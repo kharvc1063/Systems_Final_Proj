@@ -14,6 +14,7 @@ so the evaluation is unaffected (decision of 2026-11-18, option C).
 No thresholds are decided here: the verdict comes from policy.py through assess_unit, and the
 reason sentence is the fixed wording in prompts.VERDICT_WORDING.
 """
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -80,12 +81,29 @@ def period(first: str, last: str) -> str:
     return f"{head} to {short_date(last)}"
 
 
+STAMP = re.compile(r"\b(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(?::\d{2})?)?\b")
+
+
+def plain_dates(text: str) -> str:
+    """'2019-07-07 12:00:00' -> '7 Jul 2019, 12:00' inside a tool message (midnight drops the time)."""
+    def one(m):
+        day, time = m.group(1), m.group(2)
+        return short_date(day) + (f", {time}" if time and time != "00:00" else "")
+    return STAMP.sub(one, text)
+
+
+def sentence(text: str) -> str:
+    """Capital first letter, the rest unchanged ('unit D has ...' -> 'Unit D has ...')."""
+    return text[:1].upper() + text[1:]
+
+
 @dataclass(frozen=True)
 class Status:
     tone: str          # good, warn, none (grey) or fail (red)
     chip: str          # text of the coloured pill
     line: str          # one short line for the sidebar
     reason: str        # one sentence for the answer card
+    note: str = ""     # the unconfirmed flag, shown under the reason
 
 
 def status(result: dict) -> Status:
@@ -93,7 +111,7 @@ def status(result: dict) -> Status:
     if not result.get("ok"):
         err = result.get("error", {})
         if err.get("code") == "no_test_records":
-            return Status("none", "No baseline", "No test records", err.get("message", ""))
+            return Status("none", "No baseline", "No test records", sentence(plain_dates(err.get("message", ""))))
         return Status("fail", "Failed", "Not available", err.get("message", ""))
     d = result["data"]
     verdict = d["verdict"]
@@ -102,10 +120,11 @@ def status(result: dict) -> Status:
     wording = prompts.VERDICT_WORDING[verdict].format(band=th["band_pp"], min_records=th["min_records"])
     reason = wording[0].upper() + wording[1:] + "."
     line = SHORT_LINE[verdict]
+    note = ""
     if d["unconfirmed"]:
         line += " · unconfirmed"
-        reason += " Unconfirmed: most records are outside the training range."
-    return Status(tone, chip, line, reason)
+        note = "Unconfirmed: most records are outside the training range, where every method's error is larger."
+    return Status(tone, chip, line, reason, note)
 
 
 def outside_note(result: dict) -> str:

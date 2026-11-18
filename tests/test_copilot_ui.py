@@ -167,8 +167,8 @@ def test_error_is_shown(root):
     w.ask("q")
     pump(root, lambda: not w.busy)
     assert "✖ Google refused the request" in w.transcript()
-    ranges = w.text.tag_ranges("error")
-    assert ranges and "Google refused" in w.text.get(ranges[0], ranges[1])
+    card = w.cards[-1]
+    assert card.model.kind == "error" and card.chip.text == "Failed" and not card.tiles
 
 
 def test_warning_is_shown(root):
@@ -253,7 +253,7 @@ def test_quality_panel_can_be_hidden(root):
 def test_theme_window_uses_palette_and_min_size(root):
     from copilot import ui_theme as th
     w, _ = open_window(root)
-    assert w.win.cget("bg") == th.BG and w.text.cget("bg") == th.CARD
+    assert w.win.cget("bg") == th.BG and w.text.cget("bg") == th.BG
     assert w.win.minsize() == th.MIN_SIZE
     # only Copilot.* styles are touched: the global TButton style keeps whatever the host set
     assert ttk.Style(root).lookup("TButton", "font") != str(th.SECONDARY)
@@ -320,3 +320,102 @@ def test_sidebar_click_ignored_while_thinking(root):
     gate.set()
     pump(root, lambda: not w.busy)
     assert sessions[0].asked == ["How is unit A doing?"]
+
+
+# ------------------------------------------------------------------ answer cards
+from copilot import tools, ui_cards, ui_format  # noqa: E402
+
+B_RESULT = tools.assess_unit("B")
+D_RESULT = tools.assess_unit("D")
+
+
+def b_answer(**kw):
+    return answer(text="For unit B the methods disagree on the direction, so no conclusion is possible.",
+                  tool_results=[B_RESULT], **kw)
+
+
+def d_answer(text=None):
+    return answer(text=text if text is not None else D_RESULT["error"]["message"], tool_results=[D_RESULT],
+                  tool_calls=[{"name": "assess_unit", "args": {"unit": "D"}, "ok": False,
+                               "error": "no_test_records"}])
+
+
+def test_card_model_verdict_comes_from_the_tool_result():
+    m = ui_cards.card_model(b_answer())
+    assert m.kind == "verdict" and m.chip == ("warn", "Inconclusive")
+    assert m.title == "Unit B · 6 Jul to 20 Nov 2020"
+    assert m.reason == ui_format.status(B_RESULT).reason and m.note.startswith("Unconfirmed")
+    assert m.tiles == ui_format.tiles(B_RESULT)
+    assert "check: passed, 7 numbers, 2 dates" in m.details
+
+
+def test_card_model_refusal_shows_the_reason_once():
+    m = ui_cards.card_model(d_answer())
+    assert (m.kind, m.chip, m.title) == ("refusal", ("none", "No baseline"), "Unit D")
+    assert m.reason == ui_format.status(D_RESULT).reason and m.tiles == [] and m.body == ""
+    other = ui_cards.card_model(d_answer("Unit D cannot be assessed. Ask about A, B, C or E."))
+    assert other.body.startswith("Unit D cannot")       # different words: kept under the reason
+
+
+def test_card_model_plain_and_error():
+    plain = ui_cards.card_model(answer(text="Rule F6 means steady."))
+    assert plain.kind == "plain" and plain.chip is None and plain.tiles == []
+    err = ui_cards.card_model(answer(error="Quota exceeded."))
+    assert err.kind == "error" and err.chip == ("fail", "Failed") and err.reason == "Quota exceeded."
+
+
+def _show(root, ans):
+    class One(FakeSession):
+        def ask(self, q):
+            return ans
+    w = ui_tk.open_copilot(root, session_factory=One)
+    w.win.withdraw()
+    w.ask("How is unit B doing?")
+    pump(root, lambda: not w.busy)
+    return w
+
+
+def test_unit_b_card_tiles_match_the_tool_result(root):
+    w = _show(root, b_answer())
+    bubble, card = w.cards
+    assert isinstance(bubble, ui_cards.QuestionBubble) and bubble.question == "How is unit B doing?"
+    assert card.chip.text == "Inconclusive" and len(card.tiles) == 4
+    ev = B_RESULT["data"]["evidence"]
+    shown = [[c.cget("text") for c in tile.winfo_children()] for tile, _ in card.tiles]
+    assert shown[0] == ["Method range", ui_format.pp_range(ev["lowest_pp"], ev["highest_pp"]),
+                        "expected minus measured"]
+    assert shown[3] == ["Outside training range", "55%", "polytropic head: 87, speed: 17"]
+
+
+def test_details_closed_by_default_and_toggle(root):
+    w = _show(root, b_answer())
+    card = w.cards[-1]
+    assert not card.details_open and not card.details_frame.winfo_manager()
+    card.toggle_details()
+    assert card.details_open and card.details_frame.winfo_manager() == "pack"
+    assert card.toggle.cget("text").startswith("▾")
+
+
+def test_unit_d_card_is_a_clean_refusal(root):
+    w = _show(root, d_answer())
+    card = w.cards[-1]
+    assert card.chip.text == "No baseline" and card.tiles == [] and card.body is None
+    assert "no steady records in the test period" in w.transcript()
+
+
+def test_cards_follow_the_window_width(root):
+    w = _show(root, b_answer())
+    card = w.cards[-1]
+    card.resize(900)
+    assert int(card.strut.cget("width")) == 900
+    card.resize(500)
+    assert int(card.strut.cget("width")) == 500 and card.wrapped[0].cget("wraplength") < 500
+
+
+def test_tiles_wrap_to_two_columns_when_narrow(root):
+    w = _show(root, b_answer())
+    card = w.cards[-1]
+    assert card.layout_tiles(card.tile_min * 4 + 100) == 4
+    assert card.layout_tiles(card.tile_min * 2 + 20) == 2
+    assert card.tiles[2][0].grid_info()["row"] == 1          # third tile starts the second row
+    assert card.layout_tiles(card.tile_min - 10) == 1

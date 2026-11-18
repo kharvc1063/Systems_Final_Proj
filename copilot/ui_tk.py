@@ -7,8 +7,8 @@ on a queue and the window checks the queue every 100 ms with after(), the same p
 Regression_Studio.py uses for training. Only the main thread touches the widgets: Tk is not
 thread-safe, like a C GUI loop that must not be called from an interrupt handler.
 
-Formatting and the summary line under each answer are plain functions (markdown_segments,
-meta_line, quality_rows), so they are tested without a window.
+Questions and answers are cards (copilot/ui_cards.py) embedded in a Text widget that scrolls
+them. What a card shows is decided by ui_cards.card_model(), tested without a window.
 
 The quality panel on the right shows the online checks of copilot/checks.py for the last answer,
 and a running count for the conversation. The worker thread also appends each answer to
@@ -16,7 +16,6 @@ results/copilot_online_log.jsonl (checks.append_log), so the UI never waits on t
 """
 import json
 import queue
-import re
 import threading
 import time
 import tkinter as tk
@@ -24,6 +23,8 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from copilot import agent, checks, registry
+from copilot import ui_cards
+from copilot.ui_cards import markdown_segments, meta_line  # noqa: F401  (used by tests and callers)
 from copilot import ui_format as fmt
 from copilot import ui_theme as th
 
@@ -44,70 +45,6 @@ INTRO = ("Ask about the efficiency of units A to E, or pick a unit on the left. 
 # ---------------------------------------------------------------------------
 # formatting, no widgets
 # ---------------------------------------------------------------------------
-def _inline(text: str, base: tuple[str, ...]) -> list[tuple[str, tuple[str, ...]]]:
-    """**bold** and `code` inside one line."""
-    out = []
-    for piece in re.split(r"(\*\*.+?\*\*|`[^`]+`)", text):
-        if not piece:
-            continue
-        if piece.startswith("**") and piece.endswith("**") and len(piece) > 4:
-            out.append((piece[2:-2], base + ("bold",)))
-        elif piece.startswith("`") and piece.endswith("`") and len(piece) > 2:
-            out.append((piece[1:-1], base + ("code",)))
-        else:
-            out.append((piece, base))
-    return out
-
-
-def markdown_segments(text: str) -> list[tuple[str, tuple[str, ...]]]:
-    """The bit of Markdown Gemini writes, as (text, tags) for a Tk Text widget:
-    headings, bullets, **bold**, `code`. Horizontal rules are dropped."""
-    out = []
-    for line in text.splitlines():
-        if re.fullmatch(r"\s*(-{3,}|\*{3,}|_{3,})\s*", line):
-            continue
-        heading = re.match(r"\s*#{1,6}\s+(.*)", line)
-        bullet = re.match(r"(\s*)[-*]\s+(.*)", line)
-        if heading:
-            out += _inline(heading.group(1).replace("**", ""), ("heading",))
-        elif bullet:
-            indent = "    " if len(bullet.group(1)) >= 2 else ""
-            out.append((f"{indent}  • ", ("bullet",)))
-            out += _inline(bullet.group(2), ("bullet",))
-        else:
-            out += _inline(line, ())
-        out.append(("\n", ()))
-    return out
-
-
-def _call_text(call: dict) -> str:
-    args = call["args"]
-    shown = [str(args["unit"])] if "unit" in args else []
-    shown += [f"{k}={v}" for k, v in args.items() if k != "unit"]
-    status = "ok" if call["ok"] else call["error"]
-    return f"{call['name']}({', '.join(shown)}) {status}"
-
-
-def meta_line(answer: agent.Answer) -> str:
-    """The small grey line under an answer: tools, number check, sources."""
-    parts = []
-    if answer.tool_calls:
-        parts.append("tools: " + "; ".join(_call_text(c) for c in answer.tool_calls))
-    if answer.guard:
-        g = answer.guard
-        check = f"check: {'passed' if g['ok'] else 'FAILED'}, {g['numbers_checked']} numbers, " \
-                f"{g.get('dates_checked', 0)} dates"
-        if answer.rewritten:
-            check += ", rewritten once"
-        parts.append(check)
-    src = answer.sources
-    if src["files"] or src["rules"]:
-        where = " (from earlier in this conversation)" if answer.sources_from_earlier else ""
-        parts.append(f"sources{where}: {', '.join(src['files'])}"
-                     + (f" · rules {', '.join(src['rules'])}" if src["rules"] else ""))
-    return "\n".join(parts)
-
-
 def quality_rows(answer: agent.Answer) -> list[tuple[str, str, str]]:
     """(status, label, detail) for each online check of one answer."""
     return [(c.status, checks.LABELS[c.name], c.detail) for c in checks.online_checks(answer)]
@@ -211,27 +148,21 @@ class CopilotWindow:
                                 highlightbackground=th.BORDER)
         self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0))
         self.quality.pack_propagate(False)       # keep the fixed width whatever the labels hold
-        self.text = tk.Text(body, wrap="word", font=th.BODY, relief="flat", padx=th.CARD_PAD,
-                            pady=th.CARD_PAD, state="disabled", cursor="arrow", bg=th.CARD, fg=th.TEXT,
-                            highlightthickness=1, highlightbackground=th.BORDER, highlightcolor=th.BORDER)
+        # the transcript: a Text that only holds embedded cards, so it does the scrolling
+        self.text = tk.Text(body, wrap="word", font=th.BODY, relief="flat", padx=th.XS, pady=0,
+                            state="disabled", cursor="arrow", bg=th.BG, fg=th.MUTED, borderwidth=0,
+                            highlightthickness=0)
         scroll = ttk.Scrollbar(body, command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self._scroll = scroll
         self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        t = self.text
-        t.tag_configure("you", font=th.BODY_BOLD, foreground=th.ACCENT, spacing1=th.M)
-        t.tag_configure("label", font=th.BODY_BOLD, spacing1=th.S)
-        t.tag_configure("bold", font=th.BODY_BOLD)
-        t.tag_configure("code", font=th.MONO)
-        t.tag_configure("heading", font=th.HEADING, spacing1=th.S)
-        t.tag_configure("bullet", lmargin2=28)
-        t.tag_configure("meta", font=th.SECONDARY, foreground=th.MUTED, spacing3=th.S)
-        t.tag_configure("warning", foreground=th.WARN, font=th.BODY_BOLD)
-        t.tag_configure("error", foreground=th.FAIL, font=th.BODY_BOLD)
-        t.tag_configure("intro", foreground=th.MUTED)
+        self.text.tag_configure("intro", foreground=th.MUTED, font=th.BODY, spacing1=th.S)
+        self.cards: list[ui_cards.Strutted] = []
+        self._plain: list[str] = []              # transcript() text
+        self.text.bind("<Configure>", lambda e: self._resize_cards())
 
-        self._write([(INTRO, ("intro",))])
+        self._write_intro()
         self.show_quality(None)
         self.entry.focus_set()
 
@@ -323,15 +254,45 @@ class CopilotWindow:
             self.quality_button.configure(text="Hide quality")
 
     # ------------------------------------------------------------ helpers
-    def _write(self, segments):
+    def _write_intro(self):
         self.text.configure(state="normal")
-        for chunk, tags in segments:
-            self.text.insert("end", chunk, tags)
+        self.text.insert("end", INTRO, ("intro",))
         self.text.configure(state="disabled")
-        self.text.see("end")
+        self._plain.append(INTRO)
+
+    def _card_width(self) -> int:
+        return max(self.text.winfo_width() - 2 * th.XS - 6, 200)
+
+    def _add_card(self, card: ui_cards.Strutted, plain: str, top: ui_cards.Strutted | None = None):
+        """Appends a card to the transcript and scrolls: to the end, or with `top` (the question
+        of a new answer) at the top of the view, so a long answer is read from its start."""
+        self.text.configure(state="normal")
+        self.text.window_create("end", window=card)
+        self.text.insert("end", "\n")
+        self.text.configure(state="disabled")
+        card.resize(self._card_width())
+        ui_cards.forward_wheel(card, self.text)
+        self.cards.append(card)
+        self._plain.append(plain)
+        # twice: once now, once after the cards have their final height (body text is fitted late)
+        for delay in (0, 120):
+            self.win.after(delay, lambda: self._scroll_to(top))
+
+    def _scroll_to(self, top):
+        if not self.text.winfo_exists():
+            return
+        if top is not None and top.winfo_exists():
+            self.text.yview(str(top))            # an embedded window's path is a Text index
+        else:
+            self.text.see("end")
+
+    def _resize_cards(self):
+        width = self._card_width()
+        for card in self.cards:
+            card.resize(width)
 
     def transcript(self) -> str:
-        return self.text.get("1.0", "end")
+        return "\n".join(self._plain)
 
     def _set_busy(self, busy: bool):
         self.busy = busy
@@ -354,7 +315,7 @@ class CopilotWindow:
         if self.busy or not question:
             return
         self.entry.delete(0, "end")
-        self._write([("You: ", ("you",)), (question + "\n", ("you",))])
+        self._add_card(ui_cards.QuestionBubble(self.text, question), f"You: {question}")
         self._set_busy(True)
         session = self.session
         threading.Thread(target=self._worker, args=(session, question), daemon=True).start()
@@ -387,17 +348,9 @@ class CopilotWindow:
         self.win.after(POLL_MS, self._poll)
 
     def _show(self, answer: agent.Answer):
-        segs = [("Copilot:\n", ("label",))]
-        if answer.error:
-            segs.append((f"✖ {answer.error}\n", ("error",)))
-        else:
-            segs += markdown_segments(answer.text)
-            if answer.warning:
-                segs.append((f"⚠ {answer.warning}\n", ("warning",)))
-        meta = meta_line(answer)
-        if meta:
-            segs.append((meta + "\n", ("meta",)))
-        self._write(segs)
+        model = ui_cards.card_model(answer)
+        question = self.cards[-1] if self.cards else None
+        self._add_card(ui_cards.AnswerCard(self.text, model), ui_cards.plain_text(model), top=question)
         self.answered += 1
         self.all_passed += checks.passed(checks.online_checks(answer))
         self.show_quality(answer)
@@ -409,7 +362,10 @@ class CopilotWindow:
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
         self.text.configure(state="disabled")
-        self._write([(INTRO, ("intro",))])
+        for card in self.cards:
+            card.destroy()
+        self.cards, self._plain = [], []
+        self._write_intro()
         self.answered = self.all_passed = 0
         self.show_quality(None)
         self.selected_unit = None
