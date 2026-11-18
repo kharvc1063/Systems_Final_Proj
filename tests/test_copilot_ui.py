@@ -6,6 +6,7 @@ fake session, so nothing pops up and nothing goes over the network.
 import threading
 import time
 import tkinter as tk
+from tkinter import ttk
 
 import json
 
@@ -246,3 +247,19 @@ def test_quality_panel_can_be_hidden(root):
     assert w.quality.winfo_manager() == "" and w.quality_button.cget("text") == "Show quality"
     w.toggle_quality()
     assert w.quality.winfo_manager() == "pack" and w.quality_button.cget("text") == "Hide quality"
+
+
+# ------------------------------------------------------------------ theme
+def test_theme_window_uses_palette_and_min_size(root):
+    from copilot import ui_theme as th
+    w, _ = open_window(root)
+    assert w.win.cget("bg") == th.BG and w.text.cget("bg") == th.CARD
+    assert w.win.minsize() == th.MIN_SIZE
+    # only Copilot.* styles are touched: the global TButton style keeps whatever the host set
+    assert ttk.Style(root).lookup("TButton", "font") != str(th.SECONDARY)
+
+
+def test_dpi_awareness_never_raises():
+    from copilot import ui_theme as th
+    th.enable_dpi_awareness()
+    th.enable_dpi_awareness()                 # a second call is refused by Windows, silently

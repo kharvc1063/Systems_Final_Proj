@@ -23,14 +23,11 @@ import tkinter as tk
 from tkinter import ttk
 
 from copilot import agent, checks
+from copilot import ui_theme as th
 
-PRIMARY = "#8A00E5"                  # Regression Studio's accent colour
-MUTED, AMBER, RED = "#6b6b6b", "#9a5b00", "#c62828"
-GREEN = "#2e7d32"
-SYMBOL = {checks.PASS: ("✔", GREEN), checks.FAIL: ("✖", RED), checks.NA: ("–", MUTED)}
-PANEL_WIDTH = 250
-FONT = ("Segoe UI", 10)
-BUTTON = "Copilot.TButton"
+PANEL_WIDTH = th.PANEL_WIDTH
+BUTTON = th.BUTTON
+SYMBOL = {checks.PASS: ("✔", th.GOOD), checks.FAIL: ("✖", th.FAIL), checks.NA: ("–", th.NONE)}
 POLL_MS = 100
 QUICK = {u: f"How is unit {u} doing?" for u in "ABCDE"}
 HEADER_NOTE = ("Efficiency of field units A to E · frozen model.py predictions, test period from "
@@ -134,27 +131,29 @@ class CopilotWindow:
 
         self.win = tk.Toplevel(root)
         self.win.title("Field Copilot")
-        self.win.geometry("1200x760")
+        self.win.geometry(th.START_SIZE)
+        self.win.minsize(*th.MIN_SIZE)
+        self.win.configure(bg=th.BG)
         self._build()
         self.win.after(POLL_MS, self._poll)
 
     def _build(self):
-        # our own button style: the Studio sets a global TButton font, which would otherwise
+        # our own Copilot.* styles: the Studio sets a global TButton font, which would otherwise
         # resize these buttons (and changing TButton here would resize the Studio's)
-        ttk.Style(self.win).configure(BUTTON, font=FONT, padding=(8, 2))
-        head = tk.Frame(self.win, bg=PRIMARY)
+        th.configure(self.win)
+        head = tk.Frame(self.win, bg=th.HEADER_BG)
         head.pack(fill=tk.X)
-        tk.Label(head, text="💬  Field Copilot", font=("Segoe UI", 16, "bold"), bg=PRIMARY,
-                 fg="white").pack(anchor="w", padx=18, pady=(10, 0))
-        note = tk.Label(head, text=HEADER_NOTE, font=("Segoe UI", 9), bg=PRIMARY, fg="white",
+        tk.Label(head, text="Field Copilot", font=th.TITLE, bg=th.HEADER_BG,
+                 fg=th.HEADER_FG).pack(anchor="w", padx=th.L, pady=(th.M, 0))
+        note = tk.Label(head, text=HEADER_NOTE, font=th.SECONDARY, bg=th.HEADER_BG, fg=th.HEADER_MUTED,
                         justify="left", anchor="w")
-        note.pack(fill=tk.X, padx=18, pady=(0, 10))
+        note.pack(fill=tk.X, padx=th.L, pady=(0, th.M))
         # wrap to the window width instead of clipping when the window is narrow
-        head.bind("<Configure>", lambda e: note.configure(wraplength=max(e.width - 40, 200)))
+        head.bind("<Configure>", lambda e: note.configure(wraplength=max(e.width - 2 * th.L, 200)))
 
-        bar = tk.Frame(self.win)
-        bar.pack(fill=tk.X, padx=12, pady=(8, 4))
-        tk.Label(bar, text="Quick:").pack(side=tk.LEFT)
+        bar = tk.Frame(self.win, bg=th.BG)
+        bar.pack(fill=tk.X, padx=th.M, pady=(th.S, th.XS))
+        tk.Label(bar, text="Quick:", font=th.BODY, bg=th.BG, fg=th.TEXT).pack(side=tk.LEFT)
         self.quick_buttons = []
         for unit, question in QUICK.items():
             b = ttk.Button(bar, text=f"Unit {unit}", style=BUTTON, width=7, command=lambda q=question: self.ask(q))
@@ -167,77 +166,79 @@ class CopilotWindow:
 
         # the status line and the input bar are packed before the transcript, at the bottom, so a
         # short window shrinks the transcript instead of pushing the input bar out of sight
-        status = tk.Frame(self.win)
-        status.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(0, 8))
+        status = tk.Frame(self.win, bg=th.BG)
+        status.pack(side=tk.BOTTOM, fill=tk.X, padx=th.M, pady=(0, th.S))
         self.progress = ttk.Progressbar(status, mode="determinate", length=160, value=0)
         self.progress.pack(side=tk.LEFT)
-        self.status = tk.Label(status, text="Ready", fg=MUTED)
-        self.status.pack(side=tk.LEFT, padx=8)
-        bottom = tk.Frame(self.win)
-        bottom.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(4, 6))
-        self.entry = ttk.Entry(bottom, font=("Segoe UI", 11))
+        self.status = tk.Label(status, text="Ready", font=th.SECONDARY, bg=th.BG, fg=th.MUTED)
+        self.status.pack(side=tk.LEFT, padx=th.S)
+        bottom = tk.Frame(self.win, bg=th.BG)
+        bottom.pack(side=tk.BOTTOM, fill=tk.X, padx=th.M, pady=(th.XS, th.S))
+        self.entry = ttk.Entry(bottom, font=th.BODY, style="Copilot.TEntry")
         self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.entry.bind("<Return>", lambda e: self.ask(self.entry.get()))
         self.ask_button = ttk.Button(bottom, text="Ask", style=BUTTON, command=lambda: self.ask(self.entry.get()))
         self.ask_button.pack(side=tk.LEFT, padx=(6, 0))
 
-        body = tk.Frame(self.win)
-        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
+        body = tk.Frame(self.win, bg=th.BG)
+        body.pack(fill=tk.BOTH, expand=True, padx=th.M, pady=th.XS)
         # packed first on the right, so it stays the rightmost column
-        self.quality = tk.Frame(body, width=PANEL_WIDTH, bd=1, relief="solid", bg="white")
-        self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(8, 0))
+        self.quality = tk.Frame(body, width=PANEL_WIDTH, bg=th.CARD, highlightthickness=1,
+                                highlightbackground=th.BORDER)
+        self.quality.pack(side=tk.RIGHT, fill=tk.Y, padx=(th.S, 0))
         self.quality.pack_propagate(False)       # keep the fixed width whatever the labels hold
-        self.text = tk.Text(body, wrap="word", font=FONT, relief="flat", padx=12, pady=10,
-                            state="disabled", cursor="arrow")
+        self.text = tk.Text(body, wrap="word", font=th.BODY, relief="flat", padx=th.CARD_PAD,
+                            pady=th.CARD_PAD, state="disabled", cursor="arrow", bg=th.CARD, fg=th.TEXT,
+                            highlightthickness=1, highlightbackground=th.BORDER, highlightcolor=th.BORDER)
         scroll = ttk.Scrollbar(body, command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self._scroll = scroll
         self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         t = self.text
-        t.tag_configure("you", font=("Segoe UI", 10, "bold"), foreground=PRIMARY, spacing1=10)
-        t.tag_configure("label", font=("Segoe UI", 10, "bold"), spacing1=6)
-        t.tag_configure("bold", font=("Segoe UI", 10, "bold"))
-        t.tag_configure("code", font=("Consolas", 10))
-        t.tag_configure("heading", font=("Segoe UI", 11, "bold"), spacing1=6)
+        t.tag_configure("you", font=th.BODY_BOLD, foreground=th.ACCENT, spacing1=th.M)
+        t.tag_configure("label", font=th.BODY_BOLD, spacing1=th.S)
+        t.tag_configure("bold", font=th.BODY_BOLD)
+        t.tag_configure("code", font=th.MONO)
+        t.tag_configure("heading", font=th.HEADING, spacing1=th.S)
         t.tag_configure("bullet", lmargin2=28)
-        t.tag_configure("meta", font=("Segoe UI", 8), foreground=MUTED, spacing3=8)
-        t.tag_configure("warning", foreground=AMBER, font=("Segoe UI", 10, "bold"))
-        t.tag_configure("error", foreground=RED, font=("Segoe UI", 10, "bold"))
-        t.tag_configure("intro", foreground=MUTED)
+        t.tag_configure("meta", font=th.SECONDARY, foreground=th.MUTED, spacing3=th.S)
+        t.tag_configure("warning", foreground=th.WARN, font=th.BODY_BOLD)
+        t.tag_configure("error", foreground=th.FAIL, font=th.BODY_BOLD)
+        t.tag_configure("intro", foreground=th.MUTED)
 
         self._write([(INTRO, ("intro",))])
         self.show_quality(None)
         self.entry.focus_set()
 
     # ------------------------------------------------------------ quality panel
-    def _panel_label(self, text, fg="black", font=("Segoe UI", 9), pady=(0, 2)):
-        tk.Label(self.quality, text=text, fg=fg, bg="white", font=font, anchor="w", justify="left",
-                 wraplength=PANEL_WIDTH - 20).pack(fill=tk.X, padx=10, pady=pady)
+    def _panel_label(self, text, fg=th.TEXT, font=th.SECONDARY, pady=(0, 2)):
+        tk.Label(self.quality, text=text, fg=fg, bg=th.CARD, font=font, anchor="w", justify="left",
+                 wraplength=PANEL_WIDTH - 2 * th.M).pack(fill=tk.X, padx=th.M, pady=pady)
 
     def show_quality(self, answer: agent.Answer | None):
         """Redraws the panel for the last answer (None: before the first answer)."""
         for child in self.quality.winfo_children():
             child.destroy()
         self.quality_labels = []                 # (status, label) shown, for the tests
-        self._panel_label("Answer quality", font=("Segoe UI", 11, "bold"), pady=(10, 6))
+        self._panel_label("Answer quality", font=th.HEADING, pady=(th.M, th.S))
         if answer is None:
-            self._panel_label("Checks on each answer appear here.", fg=MUTED)
+            self._panel_label("Checks on each answer appear here.", fg=th.MUTED)
         else:
             for status, label, detail in quality_rows(answer):
                 symbol, colour = SYMBOL[status]
-                self._panel_label(f"{symbol}  {label}", fg=colour if status != checks.NA else MUTED)
+                self._panel_label(f"{symbol}  {label}", fg=colour)
                 if detail and status == checks.FAIL:
-                    self._panel_label(f"     {detail}", fg=MUTED, font=("Segoe UI", 8))
+                    self._panel_label(f"     {detail}", fg=th.MUTED, font=th.SECONDARY)
                 self.quality_labels.append((status, label))
             self._panel_label("", pady=(2, 0))
             for line in metric_lines(answer):
-                self._panel_label(line, fg=MUTED)
+                self._panel_label(line, fg=th.MUTED)
         if self.answered:
             self._panel_label(f"This conversation: {self.all_passed} of {self.answered} answers passed "
-                              "every check", fg=MUTED, pady=(10, 2))
-        self._panel_label("– means the check does not apply to this answer.", fg=MUTED,
-                          font=("Segoe UI", 8), pady=(10, 2))
+                              "every check", fg=th.MUTED, pady=(10, 2))
+        self._panel_label("– means the check does not apply to this answer.", fg=th.MUTED,
+                          font=th.SECONDARY, pady=(th.M, th.XS))
 
     def toggle_quality(self):
         if self.quality.winfo_manager():
@@ -358,6 +359,7 @@ def open_copilot(root: tk.Misc, session_factory=agent.Session) -> CopilotWindow:
 
 def main():
     """The window on its own, without Regression Studio."""
+    th.enable_dpi_awareness()                 # before the first Tk root, or Windows ignores it
     root = tk.Tk()
     root.withdraw()
     window = open_copilot(root)
