@@ -92,7 +92,7 @@ class FakeSession:
 def root():
     # On this Windows setup Tcl now and then fails to read its own startup files (init.tcl,
     # auto.tcl) although they exist; a retry gets past it. Skip only if Tk really cannot start.
-    for attempt in range(3):
+    for _ in range(3):
         try:
             r = tk.Tk()
             break

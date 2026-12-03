@@ -67,8 +67,10 @@ PERFORMANCE_CLAIM = re.compile(
 
 
 def makes_performance_claim(text: str) -> bool:
-    """Says how a unit runs against expectation: a verdict wording, or loose words for one."""
-    t = _norm(text)
+    """Says how a unit runs against expectation: a verdict wording, or loose words for one.
+    The fixed sign sentence (prompts.SIGN_SENTENCE) explains a convention, not a verdict, so it is
+    removed first; a reworded sign explanation still counts as a claim."""
+    t = _norm(text).replace(_norm(prompts.SIGN_SENTENCE), " ")
     return any(core in t for core in prompts.VERDICT_CORE.values()) or bool(PERFORMANCE_CLAIM.search(t))
 
 

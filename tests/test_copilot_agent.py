@@ -5,7 +5,6 @@
 The fake plays back a list of replies and records everything the loop sends, so each test
 can check what the loop did with the tools, the number check and the sources.
 """
-import pytest
 
 from copilot import agent, guard, policy, tools
 from copilot.llm import Reply

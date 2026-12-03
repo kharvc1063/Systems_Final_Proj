@@ -66,6 +66,15 @@ Quick run after these changes (`--quick`, first case of each of the 8 categories
 `whatif_predict`): 8/8 passed, grounding 8/8 (`results/copilot_eval_quick.json`). The full 41-case run
 has not been repeated; the Results section below is the last full run (35 cases).
 
+| # | Problem seen | Kind | Change |
+|---|---|---|---|
+| 10 | Unit A was "running better than its training-period expectation" with negative deviations, and no answer said why the sign is negative. When the model explained the sign in its own words (`lookup_reference_deviation` below), `verdict_faithful` correctly counted that as a verdict in its own words | prompt, check | One fixed sentence (`prompts.SIGN_SENTENCE`) is added word for word with the first deviation, and rewording it is forbidden. `checks.makes_performance_claim` removes that exact sentence before it looks for loose verdict words, so a reworded sign explanation is still caught |
+
+Targeted live run after change 10 (2026-12-02; every case that reports a deviation:
+`lookup_reference_deviation`, `status_A`, `status_B`, `status_C`, `window_B_since_oct`,
+`causes_A_better`, `causes_B_overall`): 7/7 passed, grounding 7/7, and all 7 answers used the sign
+sentence word for word.
+
 ## Results
 
 <!-- RESULTS START (written by eval_run.py) -->

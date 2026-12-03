@@ -245,12 +245,10 @@ from copilot.llm import Reply
 
 
 class ScriptedSession:
-    """Answers every question with the same Answer factory; counts how many sessions were made."""
-    made = 0
+    """Answers every question with the same Answer factory."""
 
     def __init__(self, answer_for):
         self.answer_for = answer_for
-        ScriptedSession.made += 1
 
     def ask(self, question):
         return self.answer_for(question)
@@ -316,6 +314,14 @@ def test_verdict_checks_only_apply_to_performance_claims():
     assert status(loose, "verdict_faithful") == FAIL            # a verdict in its own words is still caught
     assert checks.makes_performance_claim("Unit B looks degraded") and not checks.makes_performance_claim(
         "The expected efficiency comes from frozen benchmark predictions.")
+
+
+def test_fixed_sign_sentence_is_not_a_verdict():
+    text = "Unit A's mean deviation is -1.69 pp. " + prompts.SIGN_SENTENCE
+    assert not checks.makes_performance_claim(text)
+    assert status(make(text, [B_OCT]), "verdict_faithful") == NA
+    reworded = "Unit A's mean deviation is -1.69 pp; a negative deviation means it ran higher than expected."
+    assert checks.makes_performance_claim(reworded)               # the old eval failure is still caught
 
 
 def test_refusal_may_add_status_when_allowed():

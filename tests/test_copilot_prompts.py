@@ -66,3 +66,9 @@ def test_prompt_has_no_stray_numbers():
     stray = guard.check_answer(PROMPT, [policy.THRESHOLDS, list(range(9))])["unsupported"]
     # the example numbers in the 2-decimal and percentage rules, and "at most 5", are meant to be there
     assert set(stray) <= {"3.59", "4", "0.7874", "78.74", "79", "0.7234", "72.34", "5"}, stray
+
+
+def test_sign_sentence_is_in_the_prompt():
+    assert prompts.SIGN_SENTENCE in PROMPT
+    assert "expected minus measured" in prompts.SIGN_SENTENCE.lower()
+    assert guard.check_answer(prompts.SIGN_SENTENCE, [])["ok"]      # no numbers for the check to trip on

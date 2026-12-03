@@ -34,5 +34,3 @@ Stages are added here as they are built.
 
 ## AI disclosure
 Used Claude AI to format and grammar check comments
-
-I used Claude to draft `model.py`, and can explain any of it.

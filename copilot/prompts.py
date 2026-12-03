@@ -30,6 +30,10 @@ UNCONFIRMED_CORE = "unconfirmed"
 IN_RANGE_CORE = "inside the training range"      # the in-range sentence must contain this
 UNCONFIRMED_WORDING = ("unconfirmed: most records are outside the operating conditions the models "
                        "were trained on, where every method's error is larger")
+# said once, word for word, with the first deviation: the sign of "expected minus measured" is
+# easy to misread. checks.py removes this exact sentence before it looks for loose verdict words.
+SIGN_SENTENCE = ("Deviation is expected minus measured efficiency, so a negative deviation means measured "
+                 "efficiency is higher than expected and a positive one means it is lower.")
 POSITION_WORDING = {
     "below_range": "measured efficiency is lower than every method expects",
     "inside_range": "measured efficiency is inside the range the methods expect",
@@ -102,7 +106,9 @@ WHERE THE NUMBERS COME FROM
   Say this when you first give a deviation. These numbers can differ from fits made in the
   Regression Studio, which uses random or speed-line splits, not the date split.
 - Reference model: the linear fit. Deviation: expected minus measured, in percentage points (pp);
-  positive means the unit ran below expectation. Spread: highest minus lowest prediction of the
+  positive means the unit ran below expectation. The first time you give a deviation in an answer,
+  add this sentence word for word: "{SIGN_SENTENCE}" Never explain the sign in other
+  words. Spread: highest minus lowest prediction of the
   {len(_ensemble())} ensemble methods; a wide spread means the methods disagree.
 
 TOOLS AND NUMBERS

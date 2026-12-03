@@ -91,6 +91,7 @@ it ran before 1 July 2020.
 - **Expected efficiency**: what a model predicts from speed, flow and head, trained on each unit's
   steady records before 1 July 2020 and tested from 1 July 2020 (rules F6, F7).
 - **Deviation**: expected minus measured, in percentage points (pp). Positive = running worse.
+  Answers explain the sign once, in a fixed sentence (`prompts.SIGN_SENTENCE`).
 - **Spread**: the range of the 8 ensemble methods' predictions; a wide spread means low confidence.
 
 ## Verdict rules (`policy.py`)
@@ -148,7 +149,7 @@ What the copilot says today, from `assess_unit`:
 B and E ran at lower head from July 2020 than at any time in the training data, even counting
 unsteady records: a real change in operation, not an effect of the data split.
 
-Evaluation results (35 cases, grounding, refusals, baseline without tools): [`EVAL.md`](EVAL.md).
+Evaluation results (41 cases, last full run on the first 35; grounding, refusals, baseline without tools): [`EVAL.md`](EVAL.md).
 
 ## Limits
 

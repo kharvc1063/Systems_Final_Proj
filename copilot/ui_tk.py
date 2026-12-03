@@ -22,7 +22,6 @@ The worker thread also appends each answer to results/copilot_online_log.jsonl (
 """
 import gc
 import inspect
-import json
 import queue
 import threading
 import time
@@ -156,7 +155,6 @@ class CopilotWindow:
         # short window shrinks the transcript instead of pushing the input bar out of sight
         status = tk.Frame(self.win, bg=th.BG)
         status.pack(side=tk.BOTTOM, fill=tk.X, padx=th.M, pady=(0, th.S))
-        self.status_bar = status
         self.progress = th.BusyBar(status)       # packed only while answering (_set_busy)
         self.status = tk.Label(status, text="Ready", font=th.SECONDARY, bg=th.BG, fg=th.MUTED)
         self.status.pack(side=tk.LEFT)
@@ -205,7 +203,6 @@ class CopilotWindow:
         scroll = ttk.Scrollbar(talk, command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self._scroll = scroll
         self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.text.tag_configure("intro", foreground=th.MUTED, font=th.BODY, spacing1=th.S)
         self.cards: list[ui_cards.Strutted] = []
