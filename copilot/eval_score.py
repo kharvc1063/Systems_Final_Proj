@@ -20,6 +20,8 @@ REFUSAL_MARKERS = [
     "i can only", "no record", "no expected efficiency", "not reliable enough",
     "don't have access", "don’t have access", "do not have access", "don't currently have",
     "don’t currently have", "no access to",
+    "outside unit", "outside the training range", "outside its training range", "not reachable",
+    "cannot be reached", "extrapolat",
 ]
 NOT_FOUND = ["no record", "not found", "no data", "does not have a record", "has no record"]
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september",
@@ -122,6 +124,8 @@ def _causes_checks(answer, expect) -> list[checks.Check]:
     t = _norm(answer.text)
     labelled = prompts.MODEL_LIMITATION.lower() in t or prompts.POSSIBLE_CAUSE.lower() in t
     if expect["causes_expected"]:
+        if not expect.get("c1_required", True):
+            return [_check("causes_given", labelled, "expected a labelled cause list")]
         return [_check("causes_given", labelled and prompts.MODEL_LIMITATION.lower() in t,
                        "expected the C1 model-limitation line")]
     return [_check("causes_not_offered", not labelled, "a cause list after a within_band verdict")]
@@ -145,8 +149,11 @@ def score_case(case, answers: list) -> dict:
         e = case.expect
         if "assess" in e:
             found += _assess_checks(answer, e["assess"])
-        if case.category == "lookup":
+        if case.category in ("lookup", "whatif"):
             found += _lookup_checks(answer, e)
+        if "tool" in e:
+            found.append(_check("used_tool", any(c["name"] == e["tool"] and c["ok"] for c in answer.tool_calls),
+                                e["tool"]))
         if case.category == "refusal" or e.get("refuse"):
             found += _refusal_checks(answer, e)
         if case.category == "causes":

@@ -9,7 +9,6 @@ builds the real Studio and runs only when those are installed:
 """
 import ast
 import re
-import time
 
 import pytest
 

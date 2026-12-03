@@ -45,7 +45,8 @@ the prompt keep full precision.
 | File | Job |
 |---|---|
 | `data.py` | Loads `predictions.parquet` and `field.parquet` once, reloads when the file changes |
-| `tools.py` | The 7 tools. Plain Python, testable without the LLM |
+| `tools.py` | The 9 tools. Plain Python, testable without the LLM |
+| `whatif.py` | Refits the 8 ensemble methods on a unit's training records for what-if questions (same fits as `model.py`) |
 | `registry.py` | Tool declarations for Gemini and one `call()` that never raises |
 | `policy.py` | Turns deviations into a verdict (rules below) |
 | `prompts.py` | The system prompt, fixed verdict wording, cause list C1 to C5, forbidden phrases |
@@ -71,6 +72,18 @@ the prompt keep full precision.
 | `compare_methods(unit)` | Test error of each fitting method; the best one |
 | `assess_unit(unit, start, end, bucket)` | The verdict (below) with its evidence |
 | `explain_rule(rule_id)` | What loader rule F1 to F7 means |
+| `predict_efficiency(unit, speed_rpm, flow_acfm, head)` | What-if: each method's efficiency at an operating point that need not have been recorded, with the nearest training record |
+| `find_flow_for_efficiency(unit, speed_rpm, target_eff_pct or change + change_unit, from_flow_acfm, head)` | What-if: the flow at a fixed speed where the median prediction reaches a target, with the flow range across methods |
+
+**What-if tools**: `whatif.py` refits the 8 methods exactly as `model.run_field_unit` does; a test
+checks the refits reproduce `predictions.parquet` on every test record (they match exactly). They
+answer only where the models interpolate: every input inside the unit's training range **and** a
+training record nearby (closer than 95% of training records are to their nearest neighbour, in
+standardised inputs), so a point inside every range but where the unit never ran is refused. A head
+left out is a weighted average of nearby training heads, and the answer says it was assumed. A
+target that cannot be reached inside the training data is refused with the range that can be
+reached. Unit D works here (it has training data, only no test data). Results describe the unit as
+it ran before 1 July 2020.
 
 ### Terms
 
@@ -78,6 +91,7 @@ the prompt keep full precision.
 - **Expected efficiency**: what a model predicts from speed, flow and head, trained on each unit's
   steady records before 1 July 2020 and tested from 1 July 2020 (rules F6, F7).
 - **Deviation**: expected minus measured, in percentage points (pp). Positive = running worse.
+  Answers explain the sign once, in a fixed sentence (`prompts.SIGN_SENTENCE`).
 - **Spread**: the range of the 8 ensemble methods' predictions; a wide spread means low confidence.
 
 ## Verdict rules (`policy.py`)
@@ -99,7 +113,8 @@ rule with the same thresholds on only the records whose inputs are all inside th
 There the models interpolate, so this part can be trusted. It describes the unit at its usual
 operating conditions, not at the new ones, and the copilot says so.
 
-Causes are offered only after a below/above or unconfirmed verdict, from a fixed list C1 to C5,
+Causes are offered only after a below, above or unconfirmed verdict (after "better than expected",
+worded as what could make measured efficiency read higher), from a fixed list C1 to C5,
 never ranked, always with "consistent with, but does not prove". C1 (operating point outside the
 training range) is labelled a model limitation; C5 is a fixed sentence saying mechanical causes
 (fouling, seal wear) cannot be assessed from this data.
@@ -111,7 +126,11 @@ training range) is labelled a model limitation; C5 is a fixed sentence saying me
   occurred together in training is not caught.
 - The in-range verdict uses records selected by operating point, so it cannot say how the unit
   performs at the new (out-of-range) conditions.
-- Only the efficiency model is used; the flow model was too weak to support claims.
+- Only the efficiency model is used; the flow model was too weak to support claims. ("Which flow
+  gives this efficiency" is answered by the efficiency model, through the what-if tools.)
+- What-if support: the 95% nearest-neighbour distance (`policy.SUPPORT_QUANTILE`) is a judgment call.
+  Head is only partly set by speed and flow (a fit on them explains about half to three quarters of
+  its variance), so a what-if without a head carries that uncertainty.
 - The copilot's numbers come from the frozen `model.py` predictions, not from the fits a user makes
   in Regression Studio (which use random or speedline splits with no timestamps).
 
@@ -130,7 +149,7 @@ What the copilot says today, from `assess_unit`:
 B and E ran at lower head from July 2020 than at any time in the training data, even counting
 unsteady records: a real change in operation, not an effect of the data split.
 
-Evaluation results (35 cases, grounding, refusals, baseline without tools): [`EVAL.md`](EVAL.md).
+Evaluation results (41 cases, last full run on the first 35; grounding, refusals, baseline without tools): [`EVAL.md`](EVAL.md).
 
 ## Limits
 

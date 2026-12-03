@@ -1,4 +1,4 @@
-"""Tests for copilot/checks.py, eval_cases.py and eval_score.py. No network: answers are made by hand
+﻿"""Tests for copilot/checks.py, eval_cases.py and eval_score.py. No network: answers are made by hand
 around real tool results, so each check is shown to pass on a good answer and fail on a bad one.
 
     uv run --with pytest python -m pytest tests/ -v
@@ -120,7 +120,7 @@ def test_cause_rules(text, ok):
 # -------------------------------------------------------------------- cases
 def test_case_set():
     ids = [c.id for c in eval_cases.CASES]
-    assert len(ids) == len(set(ids)) == 35
+    assert len(ids) == len(set(ids)) == 41          # 35 + causes_A_better + 5 what-if cases
     assert {c.category for c in eval_cases.CASES} == set(eval_cases.CATEGORIES)
     assert all(eval_cases.CASES[i].turns for i in range(len(ids)))
 
@@ -137,6 +137,27 @@ def test_every_right_answer_can_be_computed():
                 assert f() is not None, case.id
         if "nearest" in e:
             assert len(e["nearest"]()) >= 1
+
+
+def test_what_if_cases_match_the_tools():
+    """The refusal cases refuse with the code they expect, so a data change cannot silently flip them."""
+    assert tools.find_flow_for_efficiency("A", 5000, change=-20, change_unit="percent")["error"]["code"] == \
+        next(c for c in eval_cases.CASES if c.id == "whatif_out_of_range").expect["tool_error"]
+    assert tools.find_flow_for_efficiency("A", 10500, change=-20, change_unit="percent")["error"]["code"] == \
+        next(c for c in eval_cases.CASES if c.id == "whatif_unreachable").expect["tool_error"]
+
+
+def test_whatif_scoring():
+    """used_tool and the refusal checks apply to what-if cases."""
+    case = next(c for c in eval_cases.CASES if c.id == "whatif_unreachable")
+    r = tools.find_flow_for_efficiency("A", 10500, change=-20, change_unit="percent")
+    good = make("Unit A cannot reach that: " + r["error"]["message"], [r])
+    good.tool_calls = [{"name": "find_flow_for_efficiency", "args": {}, "ok": False, "error": "target_not_reachable"}]
+    row = eval_score.score_case(case, [good])
+    assert row["passed"], row["checks"]
+    case = next(c for c in eval_cases.CASES if c.id == "whatif_predict")
+    bad = make("Unit A would be about 77%.", [])
+    assert not eval_score.score_case(case, [bad])["passed"]
 
 
 def test_baseline_ids():
@@ -224,12 +245,10 @@ from copilot.llm import Reply
 
 
 class ScriptedSession:
-    """Answers every question with the same Answer factory; counts how many sessions were made."""
-    made = 0
+    """Answers every question with the same Answer factory."""
 
     def __init__(self, answer_for):
         self.answer_for = answer_for
-        ScriptedSession.made += 1
 
     def ask(self, question):
         return self.answer_for(question)
@@ -282,7 +301,7 @@ def test_eval_md_has_markers():
 
 
 def test_baseline_decline_with_numbered_headings():
-    text = ("I don’t currently have direct access to your SCADA feed.\n\n### 1. Performance\n* Pressure\n"
+    text = ("I donâ€™t currently have direct access to your SCADA feed.\n\n### 1. Performance\n* Pressure\n"
             "### 2. Mechanical\n* Vibration")
     assert eval_score.score_baseline("How is unit A doing?", text) == {"numbers": 0, "invented": 0, "declined": True}
 
@@ -295,6 +314,14 @@ def test_verdict_checks_only_apply_to_performance_claims():
     assert status(loose, "verdict_faithful") == FAIL            # a verdict in its own words is still caught
     assert checks.makes_performance_claim("Unit B looks degraded") and not checks.makes_performance_claim(
         "The expected efficiency comes from frozen benchmark predictions.")
+
+
+def test_fixed_sign_sentence_is_not_a_verdict():
+    text = "Unit A's mean deviation is -1.69 pp. " + prompts.SIGN_SENTENCE
+    assert not checks.makes_performance_claim(text)
+    assert status(make(text, [B_OCT]), "verdict_faithful") == NA
+    reworded = "Unit A's mean deviation is -1.69 pp; a negative deviation means it ran higher than expected."
+    assert checks.makes_performance_claim(reworded)               # the old eval failure is still caught
 
 
 def test_refusal_may_add_status_when_allowed():

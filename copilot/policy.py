@@ -20,10 +20,20 @@ conditions, not at the new ones, and that limit is stated with it.
 
 Record position: the measured efficiency below, inside or above the ensemble range.
 
+What-if support (whatif.py, tools 8 and 9): a prediction at an operating point that was never
+recorded is made only when every input is inside the training range AND the nearest training record
+is no farther than most training records are from each other: the SUPPORT_QUANTILE quantile of the
+training records' nearest-neighbour distances, in standardised inputs. This catches the combination
+the min-max range misses (inside every range, but where the unit never ran). A head left out is a
+Gaussian-weighted average of the training heads near that speed and flow (bandwidth = the same
+support distance). Flow is scanned at FLOW_GRID points across the training flow range; crossings
+closer than CROSSING_MERGE grid steps count as one.
+
 Assumptions, stated in the README:
   BAND_PP = 1.0 pp is a judgment call, not a published field-efficiency uncertainty.
   The training range is each input's own min and max, so a combination of inputs that never
-  occurred together in training is not caught.
+  occurred together in training is not caught (the verdicts). The what-if tools add the nearby-record
+  check above; SUPPORT_QUANTILE = 0.95 is a judgment call too.
 """
 import statistics
 
@@ -34,6 +44,9 @@ import model
 MIN_RECORDS = 10
 BAND_PP = 1.0
 EXTRAP_SHARE = 0.5
+SUPPORT_QUANTILE = 0.95
+FLOW_GRID = 200
+CROSSING_MERGE = 3
 
 MODEL_INPUTS = tuple(model.TARGETS["eff"][0])          # speed_rpm, flow_acfm, head_ft_lbf_lbm
 # what the cause checks C1 to C3 compare against the training period
