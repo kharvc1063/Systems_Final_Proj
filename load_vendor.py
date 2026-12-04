@@ -1,12 +1,32 @@
-"""Parses digitized Petrobras performance curves, 
+"""Stage: Petrobras vendor curves -> processed/records_vendor.parquet.
 
-standardizing polytropic head and efficiency to US units while resolving 
+    uv run python load_vendor.py
 
-formatting artifacts and linearly interpolating disjoint flow grids. Mass-flow "normal" 
+Reads the digitized head and efficiency (or shaft-power) curves in data/ccp/, converts them
+to US units, and writes one row per head point. Head is polytropic head and efficiency is
+polytropic efficiency, as ccp defines them for these files.
 
-curves are currently excluded pending the implementation of a real-gas equation of state 
+Rules, each one counted in results/load_vendor.json:
+  V1  a row starting with "x" opens a new speed line; the number after it is the speed in rpm
+  V2  blank rows are skipped
+  V3  a decimal comma is read as a decimal point ("153,823" is 153.823)
+  V4  efficiency was digitized at other flows than head, so it is interpolated linearly to
+      each head flow and flagged eff_interpolated
+  V5  a head flow outside the efficiency curve's flow range gets a null efficiency, never an
+      extrapolated one
+  V6  p78-main-N2 has a shaft-power curve and no efficiency curve. Efficiency is
+      mass flow x head / (shaft power - mechanical losses), the way ccp computes it.
+      Losses are 110 kW at 13 588 rpm (the third number in the file's first header) and
+      scale with (speed / 13 588) ^ 2.5 at the other speeds. Shaft power is interpolated
+      to each head flow, so these efficiencies are flagged eff_interpolated
+  V7  the "normal" set gives mass flow (kg/h). ACFM is mass flow / gas density at suction
 
-to calculate suction density."""
+Gas densities come from the team's Peng-Robinson model (peng_robinson.py, a port of Mihir's
+code), at the suction states in SUCTION, taken from ccp's own tests. Both lp-sec1 curve sets
+use the lp-sec1-caso-a suction state. Two checks stop the run: the nitrogen density must be
+within 1% of the value ccp's vendor point implies, and the natural gas must have a
+compressibility Z between 0.80 and 0.97.
+"""
 
 import csv
 import json

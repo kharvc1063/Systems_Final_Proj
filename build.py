@@ -1,8 +1,12 @@
-"""Aggregates standardized loader records into relational contract tables (maps, lines, points) to establish a unified schema. 
+"""Stage: processed/clean.parquet -> maps.parquet, lines.parquet, points.parquet.
 
-This stage centrally computes hnn, applies hierarchical indexing to speed lines and flow points, 
+    uv run python build.py
 
-and uniformly classifies operational zones across all data sources."""
+Every loader writes the same record layout (common.RECORDS), and validate.py keeps the
+points that pass the gate. This stage turns them into the three contract tables: it numbers
+the speed lines of each map by speed and the points of each line by flow, computes hnn, and
+labels each point's zone. The IDs and the zone rule are applied here once, for every source.
+"""
 
 import json
 

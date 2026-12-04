@@ -1,12 +1,37 @@
-"""Parses transcribed NASA TP-1337 aerodynamic readings, 
+"""Stage: NASA TP-1337 readings and NASA Rotor 37 -> processed/records_nasa.parquet.
 
-deriving ACFM and ideal-gas polytropic performance metrics from stage 
+    uv run python load_nasa.py
 
-pressure and temperature ratios. Standardizes speed lines by design percentages 
+Reads raw/nasa_tp1337.csv, the hand transcription of Tables III to VI of NASA TP-1337
+(Reid and Moore, 1978): stages 35, 36, 37 and 38, air, one row per reading, 77 readings.
+The values are the report's own, in its own units (airflow in kg/sec, speed in rpm).
 
-to prevent reading fragmentation and enforces a strict adiabatic efficiency 
+Rules, each one counted in results/load_nasa.json:
+  N1  two maps per stage. The stage map (nasa_tp1337_stage35) uses the stage values, rotor plus
+      stator. The rotor map (nasa_tp1337_stage35_rotor) uses the rotor-only values. Both come
+      from the same readings, so they share the stage's machine_id
+  N2  a speed line is one table panel (100, 90, ... percent of design speed). Its speed is that
+      percentage of the design speed, 17 188.7 rpm
+  N3  flow in ACFM is the airflow at the orifice at standard inlet conditions (288.15 K, 101 325 Pa)
+  N4  polytropic efficiency and head come from the pressure and temperature ratios,
+      ideal gas, gamma 1.4, inlet at 288.15 K
+  N5  check: the adiabatic efficiency recomputed from the two ratios must match the printed
+      one, within the rounding of ratios printed to 3 decimals. A reading that does not
+      match stops the run, because it means a typing mistake
+  N6  each reading was taken a few rpm off its panel's speed. The fan laws move it onto the
+      nominal line: flow x (nominal / measured rpm), head x (nominal / measured rpm)^2,
+      efficiency unchanged. The largest correction is counted
 
-checksum to guarantee transcription integrity."""
+Also reads raw/nasa_rotor37.csv: Rotor 37 alone (no stator), the 13 measured points of its
+100 percent speed line, from NASA's rotor37-exp data as converted in the team's
+real_axial_nasa.csv.
+  R1  one map, nasa_rotor37, one speed line at 100 percent of 17 188.7 rpm, same N3 and N4
+  R2  the data gives no temperature ratio. It is worked back from the pressure ratio and
+      the adiabatic efficiency, ideal gas, gamma 1.4
+  R3  machine_id is nasa_stage37, because Rotor 37 is the rotor of Stage 37. Splits are made
+      inside one map, so this does not affect them. It matters when methods are compared
+      across compressors: maps that share a machine_id are not independent
+"""
 
 import csv
 import json

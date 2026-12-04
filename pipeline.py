@@ -1,5 +1,4 @@
 """Runs every stage in order. Each stage reads what the one before it wrote, so any one of
-
 them can also be rerun alone."""
 
 import time

@@ -1,12 +1,28 @@
-"""Acts as the pipeline's central validation gate, 
+"""Stage: the gate. processed/records_*.parquet -> clean.parquet and quarantine.parquet.
 
-segregating physically viable data points into a clean 
+    uv run python validate.py
 
-dataset while archiving invalid records in quarantine. 
+Two questions, kept apart:
 
-It enforces strict schema contracts by halting execution on structural violations, 
+  the point rules    is this point fit to train on? A positive speed, flow and head, an
+                     efficiency between 0 and 1 if there is one, and no second copy of the
+                     same point (same map, speed, flow and head). A point that fails is moved
+                     to quarantine.parquet with the reason. It is never deleted. Points a
+                     loader already rejected (processed/rejected_*.parquet, such as DATED
+                     rule D8) join the quarantine with their own reason.
 
-yet intentionally accommodates null efficiencies and isolated single-point speed lines."""
+  the schemas        did the stages keep the contract in common.py? Column names, types,
+                     allowed values, unique keys, and every line and point pointing at a row
+                     that exists. A failure here is a bug in a loader or in build.py, so the
+                     run stops.
+
+main() runs the point rules on the loaders' records, before build.py. It also breaks five
+good rows on purpose (results/gate_demo.txt), and the gate must catch all five. tables()
+checks the three contract tables after build.py. pipeline.py calls both.
+
+What the gate allows on purpose: a null efficiency (the source gave none at that flow) and a
+speed line with a single point (it gets no zone).
+"""
 
 import json
 

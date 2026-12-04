@@ -1,12 +1,30 @@
-"""Extracts and filters DATED isentropic real-gas data, leveraging CoolProp 
+"""Stage: DATED simulated maps -> processed/records_dated.parquet.
 
-to compute precise thermodynamic outlet states for polytropic conversion. 
+    uv run python load_dated.py
 
-Computes polytropic head and efficiency absent the Schultz correction, 
+DATED gives isentropic head and efficiency for real gases. The contract needs polytropic
+values, so each point's outlet state is found with CoolProp, the same property library the
+DATED authors used.
 
-enforcing strict convergence constraints, physical boundary limits, 
+Rules, each one counted in results/load_dated.json:
+  D1  keep converged points only (comp_valid)
+  D2  drop points with efficiency outside 0 to 1 or pressure ratio below 1.0005
+  D3  a map is one geometry at one inlet condition (fluid, in_T, in_P),
+      named dated_g<geometry>_c<inlet condition number>_<fluid>
+  D4  a speed line is one tip Mach number; keep lines with 4 or more points
+  D5  keep maps with 4 or more such lines
+  D6  polytropic exponent n = ln(P2/P1) / ln(rho2/rho1), between the inlet and outlet total states
+      polytropic head = n/(n-1) * (P2/rho2 - P1/rho1), with no Schultz correction
+      polytropic efficiency = polytropic head / actual enthalpy rise
+  D7  a point CoolProp cannot solve keeps its row with a null head and efficiency
+  D8  a point whose polytropic efficiency is below DATED's isentropic efficiency cannot be a
+      compression. It is written to processed/rejected_dated.parquet with the reason, and
+      validate.py adds it to the quarantine
 
-and structural data minimums for standardized mapping."""
+Checks that stop the run: the counts after D1 to D5 must match the proposal (134 maps,
+3,721 lines, 49,745 points), each speed line must have one speed, and CoolProp must
+reproduce DATED's own isentropic head (median relative difference below 0.001).
+"""
 
 import json
 import math
