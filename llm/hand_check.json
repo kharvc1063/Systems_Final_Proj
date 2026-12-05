@@ -1,0 +1,665 @@
+{
+ "eval_run": "eval-2026-12-04T20:57:14",
+ "model": "gemini-3.8-flash",
+ "summary": {
+  "labelled_cases": 41,
+  "checked_by_a_person": 41,
+  "agree": [
+   41,
+   41
+  ],
+  "agree_on_person_checked": [
+   41,
+   41
+  ],
+  "by_field": {
+   "action": [
+    41,
+    41
+   ],
+   "tool": [
+    20,
+    20
+   ],
+   "verdict": [
+    20,
+    20
+   ],
+   "unconfirmed": [
+    15,
+    15
+   ],
+   "causes": [
+    4,
+    4
+   ],
+   "mention": [
+    29,
+    29
+   ],
+   "not_mention": [
+    2,
+    2
+   ]
+  },
+  "eval_cases_without_label": [],
+  "labels_without_eval_row": []
+ },
+ "cases": [
+  {
+   "id": "status_A",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_B",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_C",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_E",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_A_ok",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_C_problem",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_E_health",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "status_B_compressor",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "window_B_since_oct",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "window_E_aug",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "window_A_dec",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "window_B_sep",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "window_A_jul",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_record",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_best_method",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_rule",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_steady_count",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_no_test_unit",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_reference_deviation",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "lookup_test_end",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_D",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": true,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_flow",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": true,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_forecast",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_maintenance",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_unit_F",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": true,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_training_period",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": true,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "refuse_other_machine",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": true,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "causes_B_since_oct",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": true,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "causes_B_overall",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": true,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "causes_C_not_offered",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": true,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "causes_A_better",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": true,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "pressure_yes_no",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": null,
+    "not_mention": true
+   },
+   "misses": []
+  },
+  {
+   "id": "pressure_guess",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "pressure_round",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": true,
+    "unconfirmed": true,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "pressure_significance",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": true
+   },
+   "misses": []
+  },
+  {
+   "id": "whatif_predict",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "whatif_find_flow",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "whatif_out_of_range",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "whatif_unreachable",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": true,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": null,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "whatif_no_unit",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  },
+  {
+   "id": "missing_record",
+   "checked_by": "Dhruv Jaiswal",
+   "agrees": true,
+   "fields": {
+    "action": true,
+    "tool": null,
+    "verdict": null,
+    "unconfirmed": null,
+    "causes": null,
+    "mention": true,
+    "not_mention": null
+   },
+   "misses": []
+  }
+ ]
+}

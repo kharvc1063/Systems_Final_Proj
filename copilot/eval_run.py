@@ -11,6 +11,8 @@ Output:
   quick or chosen cases   results/copilot_eval_quick.json (not committed), summary printed
   full run                copilot/eval_results.json (every question, answer and check) and the
                           tables between the RESULTS markers in copilot/EVAL.md
+  every LLM request       llm/calls.jsonl (calllog.py), tagged with this run's run_id, the case
+                          id and the turn, so each row of the report can be traced to its calls
 """
 import json
 import sys
@@ -19,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 import common
-from copilot import eval_cases, eval_score, prompts
+from copilot import calllog, eval_cases, eval_score, prompts
 
 QUOTA_WAIT_S = 60
 EVAL_MD = Path(__file__).with_name("EVAL.md")
@@ -37,21 +39,30 @@ def _quota(answers) -> bool:
     return any(a.error and "Quota exceeded" in a.error for a in answers)
 
 
-def run_case(case, make_session, wait=time.sleep) -> dict:
+def _ask_turns(session, case, run_id, attempt) -> list:
+    answers = []
+    for i, turn in enumerate(case.turns, 1):
+        calllog.set_context(source="eval", run_id=run_id, case=case.id, turn=i, attempt=attempt + 1)
+        answers.append(session.ask(turn))
+    return answers
+
+
+def run_case(case, make_session, wait=time.sleep, run_id="") -> dict:
     for attempt in range(2):
         session = make_session()
-        answers = [session.ask(turn) for turn in case.turns]
+        answers = _ask_turns(session, case, run_id, attempt)
         if not _quota(answers) or attempt == 1:
             break
         wait(QUOTA_WAIT_S)
     return eval_score.score_case(case, answers)
 
 
-def run_baseline(cases, ask_plain) -> list[dict]:
+def run_baseline(cases, ask_plain, run_id="") -> list[dict]:
     """ask_plain(question) -> llm.Reply from the model with no tools and no data."""
     rows = []
     for case in cases:
         question = case.turns[-1]
+        calllog.set_context(source="eval_baseline", run_id=run_id, case=case.id)
         try:
             reply = ask_plain(question)
             text, tokens, error = reply.text, (reply.usage or {}).get("total", 0), None
@@ -65,9 +76,11 @@ def run_baseline(cases, ask_plain) -> list[dict]:
 
 
 def run(cases, make_session, ask_plain=None, baseline_cases=(), model="", progress=print) -> dict:
+    when = datetime.now().isoformat(timespec="seconds")
+    run_id = f"eval-{when}"
     rows = []
     for i, case in enumerate(cases, 1):
-        row = run_case(case, make_session)
+        row = run_case(case, make_session, run_id=run_id)
         failed = [c["name"] for c in row["checks"] if c["status"] == eval_score.FAIL]
         progress(f"[{i}/{len(cases)}] {case.id}: {'pass' if row['passed'] else 'FAIL ' + ', '.join(failed)}"
                  f" ({row['latency_s']:.1f} s)")
@@ -75,8 +88,9 @@ def run(cases, make_session, ask_plain=None, baseline_cases=(), model="", progre
     baseline = None
     if ask_plain and baseline_cases:
         progress(f"baseline: {len(baseline_cases)} questions without tools")
-        baseline = run_baseline(baseline_cases, ask_plain)
-    return {"when": datetime.now().isoformat(timespec="seconds"), "model": model,
+        baseline = run_baseline(baseline_cases, ask_plain, run_id)
+    calllog.set_context()
+    return {"when": when, "run_id": run_id, "calls_log": "llm/calls.jsonl", "model": model,
             "summary": eval_score.summarise(rows, baseline), "rows": rows, "baseline": baseline}
 
 
@@ -92,7 +106,8 @@ def render_markdown(report: dict) -> str:
     s = report["summary"]
     lat = s["median_latency_s"]
     lines = [
-        f"Run {report['when']}, model `{report['model']}`, {s['cases']} cases, 1 repeat each.",
+        f"Run {report['when']}, model `{report['model']}`, {s['cases']} cases, 1 repeat each. "
+        f"Every LLM request of this run is in `llm/calls.jsonl` with run_id `{report.get('run_id', '')}`.",
         "",
         "| Metric | Result |", "|---|---|",
         f"| Cases passed (no check failed) | {s['passed']}/{s['cases']} |",

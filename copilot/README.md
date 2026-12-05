@@ -20,6 +20,8 @@ One-time setup (Google login, `.env`): see [`SETUP.md`](SETUP.md). Then:
 | One tool by hand, no LLM | `uv run --locked python -m copilot unit_summary B` |
 | Check the Google login | `uv run --locked --with google-genai==3.4.0 python -m copilot check-auth` |
 | Offline evaluation | `uv run --locked --with google-genai==3.4.0 python -m copilot eval` (see [`EVAL.md`](EVAL.md)) |
+| Eval vs hand labels, no LLM | `uv run --locked python -m copilot hand-check` (see [`../llm/README.md`](../llm/README.md)) |
+| Every LLM request (prompt, model version, date, raw response) | appended to `llm/calls.jsonl` automatically |
 | Tests (no network) | `uv run --locked --with pytest --with matplotlib python -m pytest tests/` (without matplotlib the chart drawing test is skipped) |
 
 `google-genai` and `matplotlib` are not in `uv.lock`; `--with` adds them for one run and leaves the locked environment
