@@ -12,6 +12,7 @@
         asks each question in turn, in one conversation, so later ones can follow up
     uv run --locked --with google-genai==3.4.0 --with matplotlib python -m copilot ui   the window
     uv run --locked --with google-genai==3.4.0 python -m copilot eval --quick   offline eval, see eval_run.py
+    uv run --locked python -m copilot hand-check   last full eval vs llm/hand_labels.csv, no LLM call
 
 Plain values fill the parameters in order; name=value sets one by name.
 Exit code 0 when the tool returns ok, 1 when it returns an error.
@@ -94,6 +95,9 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["eval"]:
         from copilot import eval_run
         return eval_run.main(argv[1:])
+    if argv[:1] == ["hand-check"]:
+        from copilot import hand_check
+        return hand_check.main(argv[1:])
     if argv[:1] == ["ui"]:
         from copilot import ui_tk
         ui_tk.main()

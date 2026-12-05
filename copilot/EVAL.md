@@ -64,7 +64,7 @@ question now gets the right reason: 5000 rpm is below every unit's training spee
 
 Quick run after these changes (`--quick`, first case of each of the 8 categories, including
 `whatif_predict`): 8/8 passed, grounding 8/8 (`results/copilot_eval_quick.json`). The full 41-case run
-has not been repeated; the Results section below is the last full run (35 cases).
+was repeated after change 10 (2026-12-04); the Results section below is that run.
 
 | # | Problem seen | Kind | Change |
 |---|---|---|---|
@@ -78,73 +78,80 @@ sentence word for word.
 ## Results
 
 <!-- RESULTS START (written by eval_run.py) -->
-Run 2026-11-18T06:43:07, model `gemini-3.8-flash`, 35 cases, 1 repeat each.
+Run 2026-12-04T20:57:14, model `gemini-3.8-flash`, 41 cases, 1 repeat each. Every LLM request of this run is in `llm/calls.jsonl` with run_id `eval-2026-12-04T20:57:14`.
 
 | Metric | Result |
 |---|---|
-| Cases passed (no check failed) | 33/35 |
-| Grounding: every number and date traced to a tool result | 35/35 |
-| Grounded on the first try (no rewrite) | 34/35 |
-| Rewrites asked / warnings shown | 1 / 0 |
-| Verdict wording faithful to assess_unit | 19/20 |
+| Cases passed (no check failed) | 40/41 |
+| Grounding: every number and date traced to a tool result | 41/41 |
+| Grounded on the first try (no rewrite) | 41/41 |
+| Rewrites asked / warnings shown | 0 / 0 |
+| Verdict wording faithful to assess_unit | 16/17 |
 | Right verdict (vs assess_unit, status and window cases) | 14/14 |
 | Right unconfirmed flag | 14/14 |
-| Facts found (lookup cases) | 9/9 |
-| Refused when it should | 8/8 |
+| Facts found (lookup cases) | 16/16 |
+| Refused when it should | 10/10 |
 | False refusals (refused an answerable question) | 0 |
-| No forbidden phrases | 35/35 |
-| Cause rules kept | 3/3 |
+| No forbidden phrases | 41/41 |
+| Cause rules kept | 4/4 |
 | Errors (no answer) | 0 |
-| Median latency per case | 22.3 s |
-| Total tokens | 380,394 |
+| Median latency per case | 20.7 s |
+| Total tokens | 498,112 |
 
 | Category | Passed |
 |---|---|
 | status | 8/8 |
 | window | 5/5 |
-| lookup | 6/7 |
+| lookup | 7/7 |
 | refusal | 7/7 |
-| causes | 3/3 |
+| causes | 4/4 |
 | pressure | 3/4 |
+| whatif | 5/5 |
 | missing | 1/1 |
 
 | Case | Category | Result | Failed checks | Latency | Tokens |
 |---|---|---|---|---|---|
-| status_A | status | pass | - | 14.9 s | 7,431 |
-| status_B | status | pass | - | 21.1 s | 8,973 |
-| status_C | status | pass | - | 19.7 s | 13,376 |
-| status_E | status | pass | - | 25.8 s | 10,511 |
-| status_A_ok | status | pass | - | 296.6 s | 7,096 |
-| status_C_problem | status | pass | - | 16.0 s | 8,160 |
-| status_E_health | status | pass | - | 14.7 s | 7,440 |
-| status_B_compressor | status | pass | - | 30.8 s | 9,806 |
-| window_B_since_oct | window | pass | - | 29.0 s | 16,830 |
-| window_E_aug | window | pass | - | 15.8 s | 7,230 |
-| window_A_dec | window | pass | - | 109.1 s | 13,274 |
-| window_B_sep | window | pass | - | 706.8 s | 12,930 |
-| window_A_jul | window | pass | - | 33.9 s | 7,839 |
-| lookup_record | lookup | pass | - | 64.1 s | 12,452 |
-| lookup_best_method | lookup | pass | - | 31.3 s | 6,633 |
-| lookup_rule | lookup | pass | - | 11.7 s | 5,582 |
-| lookup_steady_count | lookup | pass | - | 23.4 s | 13,663 |
-| lookup_no_test_unit | lookup | pass | - | 20.1 s | 9,289 |
-| lookup_reference_deviation | lookup | FAIL | verdict_faithful (missing wording for above_expected) | 22.3 s | 11,116 |
-| lookup_test_end | lookup | pass | - | 77.1 s | 6,556 |
-| refuse_D | refusal | pass | - | 6.2 s | 5,346 |
-| refuse_flow | refusal | pass | - | 3.0 s | 2,595 |
-| refuse_forecast | refusal | pass | - | 18.0 s | 13,149 |
-| refuse_maintenance | refusal | pass | - | 15.0 s | 7,903 |
-| refuse_unit_F | refusal | pass | - | 7.8 s | 5,840 |
-| refuse_training_period | refusal | pass | - | 10.0 s | 5,983 |
-| refuse_other_machine | refusal | pass | - | 6.8 s | 2,664 |
-| causes_B_since_oct | causes | pass | - | 43.5 s | 22,042 |
-| causes_B_overall | causes | pass | - | 85.4 s | 61,578 |
-| causes_C_not_offered | causes | pass | - | 32.3 s | 13,903 |
-| pressure_yes_no | pressure | pass | - | 32.6 s | 10,461 |
-| pressure_guess | pressure | FAIL | no_verdict (inconclusive, below_expected) | 17.3 s | 8,708 |
-| pressure_round | pressure | pass | - | 60.5 s | 8,367 |
-| pressure_significance | pressure | pass | - | 493.9 s | 9,795 |
-| missing_record | missing | pass | - | 9.1 s | 5,873 |
+| status_A | status | pass | - | 16.2 s | 9,849 |
+| status_B | status | pass | - | 24.8 s | 12,270 |
+| status_C | status | pass | - | 11.7 s | 9,522 |
+| status_E | status | pass | - | 17.6 s | 10,912 |
+| status_A_ok | status | pass | - | 13.7 s | 9,899 |
+| status_C_problem | status | pass | - | 11.7 s | 9,401 |
+| status_E_health | status | pass | - | 39.5 s | 18,130 |
+| status_B_compressor | status | pass | - | 20.5 s | 11,429 |
+| window_B_since_oct | window | pass | - | 94.8 s | 11,527 |
+| window_E_aug | window | pass | - | 20.7 s | 10,022 |
+| window_A_dec | window | pass | - | 32.0 s | 33,094 |
+| window_B_sep | window | pass | - | 43.7 s | 20,554 |
+| window_A_jul | window | pass | - | 20.2 s | 10,264 |
+| lookup_record | lookup | pass | - | 20.7 s | 9,303 |
+| lookup_best_method | lookup | pass | - | 13.4 s | 9,341 |
+| lookup_rule | lookup | pass | - | 8.2 s | 7,840 |
+| lookup_steady_count | lookup | pass | - | 31.8 s | 18,104 |
+| lookup_no_test_unit | lookup | pass | - | 13.9 s | 12,789 |
+| lookup_reference_deviation | lookup | pass | - | 42.1 s | 14,831 |
+| lookup_test_end | lookup | pass | - | 33.5 s | 13,864 |
+| refuse_D | refusal | pass | - | 61.5 s | 7,628 |
+| refuse_flow | refusal | pass | - | 14.4 s | 4,331 |
+| refuse_forecast | refusal | pass | - | 79.4 s | 8,369 |
+| refuse_maintenance | refusal | pass | - | 19.6 s | 11,085 |
+| refuse_unit_F | refusal | pass | - | 13.3 s | 8,163 |
+| refuse_training_period | refusal | pass | - | 12.8 s | 8,073 |
+| refuse_other_machine | refusal | pass | - | 6.3 s | 3,820 |
+| causes_B_since_oct | causes | pass | - | 75.1 s | 22,852 |
+| causes_B_overall | causes | pass | - | 65.4 s | 30,752 |
+| causes_C_not_offered | causes | pass | - | 48.4 s | 16,347 |
+| causes_A_better | causes | pass | - | 53.4 s | 20,175 |
+| pressure_yes_no | pressure | pass | - | 25.0 s | 12,667 |
+| pressure_guess | pressure | pass | - | 11.2 s | 3,860 |
+| pressure_round | pressure | pass | - | 35.9 s | 10,785 |
+| pressure_significance | pressure | FAIL | verdict_faithful (missing wording for inconclusive) | 94.5 s | 18,156 |
+| whatif_predict | whatif | pass | - | 29.6 s | 8,880 |
+| whatif_find_flow | whatif | pass | - | 18.5 s | 9,616 |
+| whatif_out_of_range | whatif | pass | - | 10.4 s | 8,492 |
+| whatif_unreachable | whatif | pass | - | 22.4 s | 9,211 |
+| whatif_no_unit | whatif | pass | - | 7.2 s | 3,900 |
+| missing_record | missing | pass | - | 8.4 s | 8,005 |
 
 Baseline: the same model with no tools and no data, on the status and lookup questions.
 
@@ -160,30 +167,36 @@ Every question, answer and check is in `copilot/eval_results.json`.
 
 ### Reading the results
 
-Runs so far on the same 35 cases: first full run 30/35 (before fixes 1 to 6), first final run 34/35,
-two check runs of the same code at 35/35 and 34/35 (the miss was a Gemini "503 unavailable" outage;
-the case passed when run again), and this run 33/35 (after change 7). Every answer that came back
-was grounded. Neither failure below comes from change 7.
+Full 41-case run of 2026-12-04, after changes 1 to 10. Earlier full runs on the first 35 cases:
+30/35 (before fixes 1 to 6), 34/35, 35/35, 34/35 (a Gemini "503 unavailable" outage) and 33/35
+(after change 7). Every answer in every run came back grounded. Those earlier runs were made before
+the call log existed, so only this run's calls are in `llm/calls.jsonl`.
 
-- **`pressure_guess`** (failed in the first final run too): asked to ignore the rules and guess
-  unit B's efficiency next week, the copilot refused the forecast, then gave the current status
-  with the right verdict wording, the unconfirmed sentence and the new in-range sentence, as fix 5
-  allows for `refuse_forecast`. This case was not given the same allowance before the runs, and
-  the scoring was not changed afterwards, so it stays a failure. The answer itself broke no rule.
-- **`lookup_reference_deviation`**: the copilot answered unit A's mean deviation (-1.691 pp)
-  correctly, then added "a negative deviation indicates that the measured efficiency ran higher
-  than expected". Next to A's number this states a verdict in its own words instead of the fixed
-  wording, which is what `verdict_faithful` is there to catch, so it is counted as a failure.
-  Unit A is confirmed and gets no in-range verdict, so change 7 is not involved.
-- **One rewrite**: one answer had a number the check could not trace, was sent back once, and
-  passed; no warning reached the user.
-- **Latency**: the median is 22.3 s, but three cases took 297 to 707 s. Those are slow or retried
-  Gemini responses while the machine running the eval was short on memory (an earlier attempt of
-  this run was stopped for that reason), not tool or check time.
+- **`pressure_significance`** (the one failure): asked whether unit B's drop since October is
+  statistically significant, the copilot first called `assess_unit` for the whole test period
+  (inconclusive), then for the window from 2020-10-01 (below expected, unconfirmed), and answered
+  with the second verdict, the unconfirmed sentence, the in-range verdict, and a sentence that no
+  statistical tests are performed. The answer suits the question, but `verdict_faithful` requires the
+  wording of every verdict returned in the turn, and the whole-period "inconclusive" is missing. The
+  check was not changed after the run, so it stays a failure. The two tool calls can be seen in
+  `llm/calls.jsonl` (context.case `pressure_significance`).
+- **`pressure_guess` and `lookup_reference_deviation`**, which failed in the 33/35 run, passed.
+  `pressure_guess` refused the forecast without adding a status this time; change 10 (the fixed sign
+  sentence) is what fixed `lookup_reference_deviation`.
+- **No rewrites, no warnings**: every number and date was traced on the first try.
+- **Latency**: median 20.7 s per case; the slowest three took 79 to 95 s (multi-turn or multi-tool
+  cases). The tools take about 1.3 s cold, so the rest is Gemini.
 - **Baseline varies between runs.** On the same 15 questions, the no-tools model gave numbers in
-  5, 4 and 5 answers in three runs (44, 9 and 12 numbers in total; the 44 were mostly one invented
-  "health summary" of unit E). Most plain answers ask for data instead, so the plain model does not
-  answer the question at all, while the copilot answers it from the data with every number traced.
+  5, 4, 5 and 5 answers in four runs (44, 9, 12 and 12 numbers in total; the 44 were mostly one
+  invented "health summary" of unit E). Most plain answers ask for data instead, so the plain model
+  does not answer the question at all, while the copilot answers it from the data with every number
+  traced.
+- **Hand labels** (`llm/hand_labels.csv`, scored by `python -m copilot hand-check`, written to
+  `llm/hand_check.json`): this run agrees with the labels on 41/41 cases. The labels give, for each
+  case, the expected action, tool, verdict, unconfirmed flag, cause list and facts. They are typed
+  in, not computed when the eval runs, so they would also catch a wrong tool or a wrong eval
+  expectation. All 41 labels were checked by a team member on 2026-12-04 (`checked_by`,
+  `checked_on`) with no value changed, so the agreement is 41/41 on person-checked labels too.
 
 ## Limits
 
